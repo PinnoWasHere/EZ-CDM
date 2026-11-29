@@ -318,7 +318,7 @@ T.test("flare drawer: picked as an action, it says Proc Alerts' own picks in wor
     T.truthy(keys:find(" screen flare pulse ", 1, true), keys)
     strip(Drawer).chip.flare:Click()
     T.deq(ns.Conditions.Rule(key), { notUsable = { flare = true } }, "written at once, nothing picked")
-    T.eq(sentences(Drawer)[1].said, "When it's not usable, flare around me (Sunrise, Pulse, Proc Alerts' sound).")
+    T.eq(sentences(Drawer)[1].said, "When it can't be used, flare around me (Sunrise, Pulse, Proc Alerts' sound).")
     noErrors()
 end)
 
@@ -342,7 +342,7 @@ T.test("flare drawer: the twelve designs, the six animations and the sounds, eac
     T.truthy(any and values[any], "Daylight UI's alert list")
     s.chip.none:Click()
     T.deq(ns.Conditions.Rule(key), { notUsable = { flare = { value = { design = "crown", anim = "impact", sound = "none" } } } })
-    T.eq(sentences(Drawer)[1].said, "When it's not usable, flare around me (Crown, Impact, None).")
+    T.eq(sentences(Drawer)[1].said, "When it can't be used, flare around me (Crown, Impact, None).")
     -- Back to Proc Alerts' own: left out of the value.
     wordOf(Drawer, 1, "design"):Click()
     strip(Drawer).chip.sun:Click()
@@ -357,7 +357,7 @@ end)
 T.test("flare drawer: Strike is offered only where Daylight UI's Proc Alerts has it", function()
     local _, ns, AB, key = world({ L("unusable", "flare", { anim = "strike" }) })
     local Drawer = editor(ns, AB, key)
-    T.eq(sentences(Drawer)[1].said, "When it's not usable, flare around me (Sunrise, Strike, Proc Alerts' sound).")
+    T.eq(sentences(Drawer)[1].said, "When it can't be used, flare around me (Sunrise, Strike, Proc Alerts' sound).")
     wordOf(Drawer, 1, "anim"):Click()
     T.eq(strip(Drawer).keys[1], "strike")
     AB.CdmEditor.Close(); stub.RunTimers()
@@ -367,7 +367,7 @@ T.test("flare drawer: Strike is offered only where Daylight UI's Proc Alerts has
     Drawer = editor(ns, AB, key)
     wordOf(Drawer, 1, "anim"):Click()
     T.eq(table.concat(strip(Drawer).keys, " "), "breathe pulse impact flash still", "not offered")
-    T.eq(sentences(Drawer)[1].said, "When it's not usable, flare around me (Sunrise, Strike, Proc Alerts' sound).",
+    T.eq(sentences(Drawer)[1].said, "When it can't be used, flare around me (Sunrise, Strike, Proc Alerts' sound).",
         "a saved Strike still reads as saved")
     stub.procs.Data.ANIMS.strike = strike
     noErrors()

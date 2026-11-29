@@ -69,7 +69,7 @@ T.test("engine world: the repro trace prints each part, the client one as sample
     local lines = R.Describe(w, { spells = {} }, key)
     local found = false
     for _, l in ipairs(lines) do
-        found = found or l:find("When my target is a boss and my target is below 30% health, turn it gray.", 1, true) ~= nil
+        found = found or l:find("When my target is a boss and my target is below 30% health, turn gray.", 1, true) ~= nil
     end
     T.truthy(found, "the rules print the and-part with its number")
     noErrors()

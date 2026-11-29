@@ -6,9 +6,9 @@ local W = require("classworld")
 --   1 a fill's color may shift with the amount: Daylight UI's health gradient, green
 --     with much left, red with little, whichever way it fills. Power repaints on its
 --     events, a secret too; the thin bar paints as Daylight UI's health bar
---   2 time left repaints on a ticker at Daylight UI's low-time beat, running only while
+--   2 remaining time repaints on a ticker at Daylight UI's low-time beat, running only while
 --     such a fill shows a clock
---   3 "While it's cooling down" and "While it's active" take "and" parts
+--   3 "While on cooldown" and "While active" take "and" parts
 --   4 the thin bar is the only shape (owner, 2026-11-27): 1.2.0's tint lines load and
 --     draw as the thin bar, and no fill moves the game's own frames
 
@@ -167,7 +167,7 @@ T.test("shift: its words and the drawer's color chip", function()
     local G = w.ns.Grammar
     local kind = G.Kind(key)
     T.eq(G.Describe({ moment = "always", action = "fill", value = { source = "power", color = "shift" } }, kind),
-        "Always fill it with my mana (thin bar, drains) in a color that shifts with the amount.")
+        "Always fill with my mana.")
     write(w, key, { { moment = "blocked", action = "fill" } })
     T.truthy(w.AB.CdmEditor.Open())
     stub.RunTimers()
@@ -194,12 +194,12 @@ T.test("shift: its words and the drawer's color chip", function()
     T.eq(table.concat(chips, " "), "accent pick shift")
     chips.shift:Click()
     T.deq(w.ns.Conditions.Rule(key), { cantCast = { fill = { value = { color = "shift" } } } })
-    T.eq(said().said, "When I can't cast it, fill it with my mana (thin bar, drains) in a color that shifts with the amount.")
+    T.eq(said().said, "When not ready, fill with my mana (thin bar, down) in a color that shifts with the amount.")
     noErrors()
 end)
 
 -- ---------------------------------------------------------------------
--- 2. The shifting color on time left
+-- 2. The shifting color on remaining time
 -- ---------------------------------------------------------------------
 
 -- The tickers running now.
@@ -211,7 +211,7 @@ local function ticking()
     return n
 end
 
-T.test("shift: time left repaints on Daylight UI's low-time beat while its buff's clock runs", function()
+T.test("shift: remaining time repaints on Daylight UI's low-time beat while its buff's clock runs", function()
     local w, key = place(LIGHTNING_SHIELD)
     local L, B = w.ns.Looks, w.ns.Bridge
     T.eq(B.LowTick(), w.AB.Cooldowns.LOW_TICK, "Daylight UI's own beat")
@@ -243,7 +243,7 @@ T.test("shift: time left repaints on Daylight UI's low-time beat while its buff'
     noErrors()
 end)
 
-T.test("shift: a cooldown's time left follows its duration object; no ticker once ready", function()
+T.test("shift: a cooldown's remaining time follows its duration object; no ticker once ready", function()
     local w, key = place(EARTH_SHOCK)
     local L = w.ns.Looks
     local keep = C_Spell.GetSpellCooldownDuration
@@ -258,7 +258,7 @@ T.test("shift: a cooldown's time left follows its duration object; no ticker onc
     write(w, key, { { moment = "always", action = "fill", value = { source = "time", dir = "rise", color = "shift" } } })
     local f = fillOf(w, key)
     T.falsy(L.ShiftTicking(), "ready: nothing to follow")
-    rgbNear(f.bar.__barColor, gradientAt(w, 0), "no time left: red, though it rises full")
+    rgbNear(f.bar.__barColor, gradientAt(w, 0), "no remaining time: red, though it rises full")
     w.Cooldown(sid, 6)
     T.truthy(L.ShiftTicking())
     rgbNear(f.bar.__barColor, gradientAt(w, 1), "a whole cooldown left: green")
@@ -303,7 +303,7 @@ local function lit(w, key, id)
     return false
 end
 
-T.test("and: While it's cooling down takes and parts; the ones that clash are refused and said why", function()
+T.test("and: While on cooldown takes and parts; the ones that clash are refused and said why", function()
     local w, key = place(EARTH_SHOCK)
     local G, C = w.ns.Grammar, w.ns.Conditions
     local kind = G.Kind(key)
@@ -331,7 +331,7 @@ T.test("and: a cooling-down fill with an and part writes, reads back and lights 
     local kind = G.Kind(key)
     local line = { moment = "cooldown", action = "fill", value = { source = "time" },
                    clauses = { { cond = "inCombat" } } }
-    T.eq(G.Describe(line, kind), "While it's cooling down and I'm in combat, fill it with time left (thin bar, drains).")
+    T.eq(G.Describe(line, kind), "While on cooldown and in combat, fill with remaining time.")
     local fields, problems = G.Compile({ lines = { line } }, kind)
     T.eq(#problems, 0)
     T.deq(fields["ez:cooling:fill"], { value = { source = "time" }, clauses = { { cond = "inCombat" } } })
@@ -363,7 +363,7 @@ T.test("and: a gray and a fill with an and part are two sentences", function()
     noErrors()
 end)
 
-T.test("and: While it's active takes and parts on Lightning Shield", function()
+T.test("and: While active takes and parts on Lightning Shield", function()
     local w, key = place(LIGHTNING_SHIELD)
     local G, C = w.ns.Grammar, w.ns.Conditions
     local kind = G.Kind(key)
@@ -371,7 +371,7 @@ T.test("and: While it's active takes and parts on Lightning Shield", function()
     T.truthy(G.TakesClauses({ moment = "up", action = "fill" }, kind))
     T.falsy(has(G.Clauses(kind, { moment = "up", action = "fill" }, { more = true }), "noBuff"),
         "never its buff up and not up")
-    T.eq(G.Describe(line, kind), "While it's active and I'm in combat, fill it with time left (thin bar, drains).")
+    T.eq(G.Describe(line, kind), "While active and in combat, fill with remaining time.")
     write(w, key, { line })
     T.deq(C.Rule(key), { active = { fill = { value = { source = "time" }, clauses = { { cond = "inCombat" } } } } })
     w.Cast(LIGHTNING_SHIELD)
@@ -389,7 +389,7 @@ T.test("and: it's on cooldown is an and part on other lines", function()
     local kind = G.Kind(key)
     T.truthy(has(G.Clauses(kind, { moment = "blocked", action = "glow" }, { more = true }), "cooling"))
     local line = { moment = "blocked", action = "glow", clauses = { { cond = "cooling" } } }
-    T.eq(G.Describe(line, kind), "When I can't cast it and it's on cooldown, glow.")
+    T.eq(G.Describe(line, kind), "When not ready and on cooldown, glow.")
     write(w, key, { line })
     T.deq(C.Rule(key), { cantCast = { glow = { clauses = { { cond = "cooling" } } } } })
     local _, problems = G.Compile({ lines = { { moment = "ready", action = "glow",
@@ -429,10 +429,10 @@ end
 -- 1.2.0 saved a tint fill with no shape (its default) or with shape "tint".
 T.test("bar only: 1.2.0's tint fills load, draw and say the thin bar; an edit saves the bar", function()
     for _, case in ipairs({
-        { saved = { source = "power" }, read = { source = "power" }, said = "(thin bar, drains)" },
+        { saved = { source = "power" }, read = { source = "power" }, said = "down" },
         { saved = { source = "power", shape = "tint", dir = "rise" },
-          read = { source = "power", shape = "bar", dir = "rise" }, said = "(thin bar, rises)" },
-        { saved = { shape = "tint" }, read = { shape = "bar" }, said = "(thin bar, drains)" },
+          read = { source = "power", shape = "bar", dir = "rise" }, said = "up" },
+        { saved = { shape = "tint" }, read = { shape = "bar" }, said = "down" },
     }) do
         local w, key = savedWorld(EARTH_SHOCK, { always = { fill = { value = case.saved } } })
         local C, G = w.ns.Conditions, w.ns.Grammar
@@ -443,7 +443,8 @@ T.test("bar only: 1.2.0's tint fills load, draw and say the thin bar; an edit sa
         T.eq(dump(EZCDMDB.conditions), saved, "the save untouched on load")
         local lines = w.ns.Draft.Rules(key).lines
         T.eq(#lines, 1, "no line dropped")
-        T.eq(G.Describe(lines[1], G.Kind(key)), "Always fill it with my mana " .. case.said .. ".")
+        T.eq(G.Describe(lines[1], G.Kind(key)), "Always fill with my mana.")
+        T.eq(G.Options(lines[1], G.Kind(key))[1].value, case.said, "the way it fills, in the Options row")
         local _, problems = G.Compile({ lines = lines }, G.Kind(key))
         T.eq(#problems, 0, "no problem with the line")
         T.truthy(lit(w, key, "always:fill"), "lit")

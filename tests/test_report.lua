@@ -195,7 +195,7 @@ T.test("repro: a Mage's report rebuilds; Clearcasting's ring comes and goes with
     local key = R.Keys(w, report, CLEARCASTING)[1]
     T.truthy(key, "Clearcasting finds the Arcane Concentration piece")
     local about = table.concat(R.Describe(w, report, key), "\n")
-    T.truthy(about:find("While it's active, glow.", 1, true), about)
+    T.truthy(about:find("While active, glow.", 1, true), about)
     T.truthy(about:find("proc=true", 1, true), about)
     T.truthy(about:find("ez       upGlow=true", 1, true), about)
     local list = rows(R.Trace(text, { spell = CLEARCASTING, script = "proc" }))

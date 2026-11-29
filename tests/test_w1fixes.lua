@@ -3,7 +3,7 @@ local CW = require("cdmworld")
 local W = require("classworld")
 
 -- Wave 1 engine fixes from the owner's in-game check (docs/tasks/w1-engine-fixes.md):
---   1 "When I can't cast it" is any reason; "When it's not usable" the other reasons
+--   1 "When not ready" is any reason; "When it can't be used" the other reasons
 --   2 "and" parts that can never both be true are refused, with a reason
 --   3 a number word shows with its condition; its box keeps focus until Enter,
 --     Escape or a press away
@@ -194,15 +194,15 @@ end
 T.test("fix 1: the words: can't cast, not usable, not enough power, cooling down", function()
     local _, ns = world()
     local G = ns.Grammar
-    T.eq(G.MomentWords("blocked"), "When I can't cast it")
-    T.eq(G.MomentWords("unusable"), "When it's not usable", "Daylight UI's Not usable row, in its own words")
-    T.eq(G.MomentWords("cooldown"), "While it's cooling down")
-    T.truthy(G.MomentWords("short"):find("^When I don't have enough "), "power stays")
-    T.eq(G.ClauseWords("cantCast"), "I can't cast it")
-    T.eq(G.ClauseWords("notUsable"), "it's not usable")
+    T.eq(G.MomentWords("blocked"), "When not ready")
+    T.eq(G.MomentWords("unusable"), "When it can't be used", "Daylight UI's Not usable row, in its own words")
+    T.eq(G.MomentWords("cooldown"), "While on cooldown")
+    T.truthy(G.MomentWords("short"):find("^When low "), "power stays")
+    T.eq(G.ClauseWords("cantCast"), "not ready")
+    T.eq(G.ClauseWords("notUsable"), "it can't be used")
     T.eq(G.MAP.blocked.gray.cond, "cantCast", "can't cast is the new moment")
     T.eq(G.MAP.unusable.gray.cond, "notUsable", "not usable keeps Daylight UI's moment")
-    T.eq(G.Describe(line("unusable", "hide")), "When it's not usable, hide it.")
+    T.eq(G.Describe(line("unusable", "hide")), "When it can't be used, hide.")
     noErrors()
 end)
 
@@ -225,7 +225,7 @@ T.test("fix 1: can't cast reads true for a cooldown, short power or not usable; 
     noErrors()
 end)
 
-T.test("fix 1: 'When I can't cast it and I don't have enough power, play a sound' fires", function()
+T.test("fix 1: 'When not ready and low power, play a sound' fires", function()
     local DUI, ns, AB, key = world()
     local snd = firstSound(ns)
     local played = {}
@@ -260,7 +260,7 @@ T.test("fix 1: a saved can't cast rule from before moves to not usable, once", f
     T.deq(rule.notUsable, { gray = true, sound = { value = "x" } }, "gray when not usable, as the player made it")
     T.eq(rule.noMana.blue.clauses[1].cond, "notUsable", "a clause moves too")
     T.eq(EZCDMDB.conditionsVersion, C.VERSION, "stamped")
-    T.eq(ns.Grammar.Describe(ns.Draft.Rules(key).lines[1]), "When it's not usable, turn it gray.")
+    T.eq(ns.Grammar.Describe(ns.Draft.Rules(key).lines[1]), "When it can't be used, turn gray.")
     -- A new can't cast rule written after the move stays as it is.
     EZCDMDB.conditions[profile][key].cantCast = { gray = true }
     T.deq(C.Rule(key).cantCast, { gray = true }, "no second move")
@@ -277,7 +277,7 @@ T.test("fix 2: the registry declares what never holds together, both ways", func
     T.truthy(C.Excludes("notUsable", "noMana"), "declared on not usable")
     T.truthy(C.Excludes("noMana", "notUsable"), "read both ways")
     T.falsy(C.Excludes("cantCast", "noMana"))
-    T.eq(ns.Grammar.NeverWords("notUsable", "noMana"), "can't both be true: not usable never counts power")
+    T.eq(ns.Grammar.NeverWords("notUsable", "noMana"), "can't both be true: \"it can't be used\" never means low power")
     noErrors()
 end)
 
@@ -290,7 +290,7 @@ T.test("fix 2: the clause strip leaves out a part that can't hold with the line,
     local refused = {}
     for _, r in ipairs(G.ClauseRefusals(kind, line("unusable", "gray"), { drawer = true })) do refused[r.cond] = r.why end
     -- Thunder Clap costs rage (SpellPower row: AuraLinks.costs), whatever the player's bar.
-    T.eq(refused.noMana, "can't both be true: not usable never counts rage")
+    T.eq(refused.noMana, "can't both be true: \"it can't be used\" never means low rage")
     -- Thunder Clap's aura is a debuff on its targets (AuraLinks.spells).
     T.eq(refused.upish, G.ForKind(G.WORDING.layerClash, kind), "a buff-icon part too")
     T.truthy(refused.upish:find("its debuff", 1, true), refused.upish)
@@ -302,7 +302,7 @@ T.test("fix 2: the clause strip leaves out a part that can't hold with the line,
     local s = strip(Drawer)
     T.isnil(s.chip.noMana, "no chip")
     local said = table.concat(s.said, "\n")
-    T.truthy(said:find("can't both be true: not usable never counts", 1, true), "the reason shows: " .. said)
+    T.truthy(said:find("can't both be true: \"it can't be used\" never means", 1, true), "the reason shows: " .. said)
     noErrors()
 end)
 
@@ -549,7 +549,7 @@ T.test("fix 6: the drawer notes a cooldown line hidden by the buff, with two one
     T.eq(note.code, "buff")
     T.eq(note.text, "Hidden while its debuff shows.", "Thunder Clap's aura is a debuff")
     T.isnil(G.HiddenNote(kind, line("blocked", "gray", { clauses = { { cond = "noBuff" } } })),
-        "with 'and its buff isn't active' it says nothing")
+        "with 'and its buff is off' it says nothing")
     T.isnil(G.HiddenNote(kind, line("boss", "gray")), "an any-icon line says nothing")
     write(ns, AB, key, { line("blocked", "gray") })
     local Drawer = editor(ns, AB, key)

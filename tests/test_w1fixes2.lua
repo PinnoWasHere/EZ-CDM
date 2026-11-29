@@ -119,9 +119,9 @@ T.test("fix 1: Flame Shock reads as a debuff in every word", function()
     T.eq(G.ShowsWords("buff", kind), "Show only its debuff.")
     local note = G.HiddenNote(kind, line("blocked", "gray"))
     T.eq(note.text, "Hidden while its debuff shows.")
-    T.eq(G.FixText("clause", kind), "Add \"and its debuff isn't active\"")
+    T.eq(G.FixText("clause", kind), "Add \"and its debuff is off\"")
     T.eq(G.Describe(line("blocked", "gray", { clauses = { { cond = "noBuff" } } }), kind),
-        "When I can't cast it and its debuff isn't active, turn it gray.")
+        "When not ready and its debuff is off, turn gray.")
     noErrors()
 end)
 

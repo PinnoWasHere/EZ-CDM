@@ -196,7 +196,7 @@ function R.Describe(w, report, key)
     local rules, problems = Draft.Rules(key)
     if rules then
         if #rules.lines == 0 then add("   rules    (none)") end
-        -- One sentence per line, its actions joined ("glow and pulse it"), then each
+        -- One sentence per line, its actions joined ("glow and pulse"), then each
         -- action's own saved line.
         for i, row in ipairs(G.Rows(rules.lines, kind)) do
             local lines = {}

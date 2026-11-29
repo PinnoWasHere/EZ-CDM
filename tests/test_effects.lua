@@ -1,7 +1,7 @@
 local stub = require("stub")
 local CW = require("cdmworld")
 
--- EZ-CDM/Effects.lua: "While it's active, glow" built inside the client's aura
+-- EZ-CDM/Effects.lua: "While active, glow" built inside the client's aura
 -- buttons of Daylight UI's aura icon holder, so it shows in a fight, against
 -- Daylight UI's real Cooldown Manager and the game's own viewers (cdmworld, a
 -- shaman with Improved Stormstrike).
@@ -1225,7 +1225,7 @@ T.test("fall-off events: an up just after a target change starts no clock of its
     stub.FireEvent("PLAYER_TARGET_CHANGED")
     CW.Aura("target", FS, { harmful = true, duration = 12 }); stub.RunTimers()
     T.eq(momentsFor(key), "up down up")
-    T.isnil(ns.Effects.EventEnds(key), "seen again: its time left is unknown")
+    T.isnil(ns.Effects.EventEnds(key), "seen again: its remaining time is unknown")
     for _ = 1, 10 do wait(1) end
     T.falsy(glowing(AB, key), "no glow from a full new length")
     stub.LeaveCombat()
@@ -1559,7 +1559,7 @@ end)
 
 T.test("proc: the up ring still lights in a fight, alone in each button", function()
     local _, ns, AB, key = procWorld({ holder = true, rule = RED })
-    T.truthy(ns.Grammar.Fits(ns.Draft.Kind(key), "up", "glow"), "While it's active, glow")
+    T.truthy(ns.Grammar.Fits(ns.Draft.Kind(key), "up", "glow"), "While active, glow")
     local list = buttons(AB, key)
     T.truthy(#list > 0)
     for i, btn in ipairs(list) do

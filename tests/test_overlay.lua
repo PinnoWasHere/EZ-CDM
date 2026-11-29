@@ -2,8 +2,8 @@ local stub = require("stub")   -- T (test helpers) is a global set by tests/run.
 local CW = require("cdmworld")
 
 -- EZ-CDM/Conditions.lua and Overlay.lua: the condition registry's castable washes,
--- "When it's not usable, turn it gray" (notUsable, a desaturated copy of the icon)
--- and "When I don't have enough rage, tint it blue" (noMana), drawn by the wash
+-- "When it can't be used, turn gray" (notUsable, a desaturated copy of the icon)
+-- and "When low rage, tint blue" (noMana), drawn by the wash
 -- effect on Daylight UI's API.Attach holder of a piece, driven by Daylight UI's
 -- plain state (API.CooldownState usable, noPower). A warrior's Thunder Clap, drawn
 -- by the game's own cooldown icon.
@@ -359,7 +359,7 @@ T.test("conditions registry: a bad or taken condition is refused; a new one is o
     T.eq(select(2, C.Register(with({ key = "x", events = {} }))), "no events")
     T.eq(select(2, C.Register(with({ key = "x", events = { daylight = { "dance" } } }))), "bad handler")
     T.eq(select(2, C.Register(with({ key = "x", secrecy = "maybe" }))), "bad secrecy")
-    -- A new one, "When it's ready, turn it gray", always lit.
+    -- A new one, "When ready, turn gray", always lit.
     T.truthy(C.Register(with({ key = "readyGray" })))
     T.truthy(G.Fits(G.Kind(key), "ready", "gray"), "Grammar took the line")
     T.truthy(ns.Draft.Write(key, { lines = { L("ready", "gray") } }))

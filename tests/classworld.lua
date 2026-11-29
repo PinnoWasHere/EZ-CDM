@@ -414,7 +414,7 @@ local function curveOf()
     return c
 end
 
--- A duration object's time left as a percent through a curve (EvaluateRemainingPercent),
+-- A duration object's remaining time as a percent through a curve (EvaluateRemainingPercent),
 -- on every duration the fake game makes.
 local function remainingPercent(d, curve)
     local s, e = stub.Plain(d:GetStartTime()), stub.Plain(d:GetEndTime())

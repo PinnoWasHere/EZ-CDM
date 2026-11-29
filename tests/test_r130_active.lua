@@ -2,7 +2,7 @@ local stub = require("stub")   -- T (test helpers) is a global set by tests/run.
 local CW = require("cdmworld")
 local W = require("classworld")
 
--- "While it's active" and "its buff isn't active" on a buff Daylight UI's aura holder
+-- "While active" and "its buff is off" on a buff Daylight UI's aura holder
 -- draws (docs/tasks/r130-fill.md, Notes). Water Shield set to Cooldown and buff is
 -- drawn as "aura and cooldown icon"; Daylight UI's pass reports no buff state there
 -- unless one of its own buff options needs it, so Bridge.BuffState reads what the
@@ -79,7 +79,7 @@ T.test("active: the owner's Water Shield line lights with the buff and goes with
     write(w, key, { OWNER })
     T.deq(C.Rule(key), { active = { fill = { value = { color = "shift", dir = "rise" } } } })
     local source = G.FillPicks(OWNER.value, kind, OWNER)
-    T.eq(G.Describe(OWNER, kind), "While it's active, fill it with time left (thin bar, rises) in a color that shifts with the amount.")
+    T.eq(G.Describe(OWNER, kind), "While active, fill with remaining time.")
     T.falsy(lit(w, key, "active:fill"), "no buff: dark")
     w.Cast(WATER_SHIELD)
     w.BuffUp(WATER_SHIELD, { duration = 600 })
@@ -122,8 +122,8 @@ T.test("active: a buff its holder can't tell up or down is never offered, and a 
     T.eq(B.Tracked(key), false, "the game's buff rows hidden: nothing tells")
     local kind = G.Kind(key)
     T.truthy(kind.clocked, "its clock still runs")
-    T.falsy(G.Fits(kind, "up", "fill"), "While it's active isn't offered")
-    T.falsy(w.ns.Conditions.Fits("noBuff", "gray", kind), "nor its buff isn't active")
+    T.falsy(G.Fits(kind, "up", "fill"), "While active isn't offered")
+    T.falsy(w.ns.Conditions.Fits("noBuff", "gray", kind), "nor its buff is off")
     local _, problems = G.Compile({ lines = { OWNER } }, kind)
     local codes = {}
     for _, p in ipairs(problems or {}) do codes[#codes + 1] = p.code end

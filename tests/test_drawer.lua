@@ -519,17 +519,18 @@ T.test("drawer sentences: chosen words are Daylight UI's links in the accent, te
     Ed.Select(k.clap)
     DUI.Widgets.Link = keepLink
     T.truthy(links > 0, "Daylight UI's W.Link made the words")
-    T.eq(said(Drawer), "When it's ready, glow with the spell's style in gold.\nWhile it's cooling down, make it see-through.",
+    T.eq(said(Drawer), "When ready, glow with the spell's style in gold.\nWhile on cooldown, fade.",
         "Grammar.Describe's wording, with the glow's style word")
     local rules = ns.Draft.Rules(k.clap)
     for i, line in ipairs(rules.lines) do
-        local want = ns.Grammar.Describe(line):gsub("glow in the color you picked", "glow with the spell's style in gold")
+        -- The drawer still shows a glow's Options picks inline.
+        local want = ns.Grammar.Describe(line):gsub("^(When ready, glow)%.$", "%1 with the spell's style in gold.")
         T.eq(sentences(Drawer)[i].said, want, "line " .. i .. " reads as Describe")
     end
     local m = wordOf(Drawer, 1, "moment")
     T.truthy(m.SetLabel and m.line, "a chosen word is Daylight UI's link, underline and all")
     T.deq(rgb(m.text), { DUI.API.Accent() }, "in the accent")
-    T.eq(stub.Text(m.text), "When it's ready", "the moment is one phrase")
+    T.eq(stub.Text(m.text), "When ready", "the moment is one phrase")
     local plain
     for _, t in ipairs(sentences(Drawer)[1].tokens) do
         if not t.piece.kind then plain = t end
@@ -581,7 +582,7 @@ T.test("drawer wording: every moment chip is the same phrase the sentence shows"
         if c and c.param then want = want:match("^(.-)%s*N") end
         T.eq(stub.Text(wordOf(Drawer, 3, "moment").text), want, m .. ": the sentence shows the same")
     end
-    -- Always takes no comma: "Always show it."
+    -- Always takes no comma: "Always show."
     pick(Drawer, "always")
     T.eq(sentences(Drawer)[3].said, "Always choose what happens.")
     local m, a = wordOf(Drawer, 3, "moment"), wordOf(Drawer, 3, "action")
@@ -611,7 +612,7 @@ T.test("drawer strip: lists exactly what Grammar.Words allows, the current one l
     T.truthy(s.chip.ready.on, "the current one is lit (SetOn)")
     T.falsy(s.chip.cooldown.on)
     T.truthy(s.chip.ready.SetOn, "each is Daylight UI's chip")
-    T.eq(stub.Text(s.chip.usable.text), "When it becomes castable", "in the player's words")
+    T.eq(stub.Text(s.chip.usable.text), "When castable again", "in the player's words")
     wordOf(Drawer, 1, "moment"):Click()
     T.isnil(Drawer.Slot(), "a second click closes it")
     T.eq(keysText(strip(Drawer).keys), "")
@@ -707,7 +708,7 @@ T.test("drawer writes: a pick writes the right fields live, and Daylight UI's ca
     ns.Bridge.EditorChanged = function(...) redraws = redraws + 1; return keep(...) end
     local log, unspy = spyWrites(AB)
     local look = dump({ pieceOf(k.clap).glowStyle, pieceOf(k.clap).shape, pieceOf(k.clap).look })
-    -- While it's cooling down: see-through to hidden.
+    -- While on cooldown: see-through to hidden.
     wordOf(Drawer, 2, "action"):Click()
     pick(Drawer, "hide")
     T.eq(table.concat(log, ","), "onCd", "only the field that changed")
@@ -715,8 +716,8 @@ T.test("drawer writes: a pick writes the right fields live, and Daylight UI's ca
     T.eq(cardReads(AB, "onCd"), "hide", "Daylight UI's card reads it back")
     T.eq(redraws, 1, "the editor redrew")
     T.eq(Drawer.Slot().kind, "action", "the strip stays")
-    T.eq(said(Drawer), "When it's ready, glow with the spell's style in gold.\nWhile it's cooling down, hide it.", "drawn again from the layout")
-    -- When it's ready to when it becomes castable: the glow moves, its color with it.
+    T.eq(said(Drawer), "When ready, glow with the spell's style in gold.\nWhile on cooldown, hide.", "drawn again from the layout")
+    -- When ready to when castable again: the glow moves, its color with it.
     for i = #log, 1, -1 do log[i] = nil end
     wordOf(Drawer, 1, "moment"):Click()
     pick(Drawer, "usable")
@@ -731,7 +732,7 @@ T.test("drawer writes: a pick writes the right fields live, and Daylight UI's ca
     addLink(Drawer, "line"):Click()
     pick(Drawer, "unusable")
     T.eq(#log, 0, "half a line writes nothing")
-    T.eq(sentences(Drawer)[3].said, "When it's not usable, choose what happens.")
+    T.eq(sentences(Drawer)[3].said, "When it can't be used, choose what happens.")
     wordOf(Drawer, 3, "action"):Click()
     pick(Drawer, "hide")
     T.eq(table.concat(log, ","), "onUnusable")
@@ -788,7 +789,7 @@ T.test("drawer default lines: a line Daylight UI does anyway stays, marked, and 
     pick(Drawer, "show")
     T.eq(#log, 0, "nothing written")
     T.eq(db(), before, "DaylightUIDB deep-equal")
-    T.eq(sentences(Drawer)[3].said, "Always show it.", "the line stays")
+    T.eq(sentences(Drawer)[3].said, "Always show.", "the line stays")
     local notes = blocksWith(Drawer, "default")
     T.eq(#notes, 1, "marked")
     T.eq(notes[1].said, "Daylight already does this.")
@@ -802,22 +803,22 @@ T.test("drawer default lines: a line Daylight UI does anyway stays, marked, and 
     pick(Drawer, "unusable")
     wordOf(Drawer, 4, "action"):Click()
     pick(Drawer, "show")
-    T.eq(sentences(Drawer)[4].said, "When it's not usable, show it.")
+    T.eq(sentences(Drawer)[4].said, "When it can't be used, show.")
     T.eq(#blocksWith(Drawer, "default"), 2)
     T.eq(#log, 0, "still nothing written")
     -- Another write keeps them.
     wordOf(Drawer, 2, "action"):Click()
     pick(Drawer, "hide")
     T.eq(table.concat(log, ","), "onCd")
-    T.eq(said(Drawer), "When it's ready, glow with the spell's style in gold.\nWhile it's cooling down, hide it.\nAlways show it."
-        .. "\nWhen it's not usable, show it.", "they stay through a write")
+    T.eq(said(Drawer), "When ready, glow with the spell's style in gold.\nWhile on cooldown, hide.\nAlways show."
+        .. "\nWhen it can't be used, show.", "they stay through a write")
     -- A default line changed to something else writes, and reads back from the layout.
     for i = #log, 1, -1 do log[i] = nil end
     wordOf(Drawer, 4, "action"):Click()
     pick(Drawer, "hide")
     T.eq(table.concat(log, ","), "onUnusable")
     T.eq(pieceOf(k.clap).onUnusable, "hide")
-    T.eq(#blocksWith(Drawer, "default"), 1, "only Always show it is marked now")
+    T.eq(#blocksWith(Drawer, "default"), 1, "only Always show is marked now")
     -- A later line that overrides a default one: the default one goes.
     addLink(Drawer, "line"):Click()
     pick(Drawer, "unusable")
@@ -829,7 +830,7 @@ T.test("drawer default lines: a line Daylight UI does anyway stays, marked, and 
     Ed.Select(k.rage)
     Ed.Select(k.clap)
     T.eq(#blocksWith(Drawer, "default"), 0, "gone with another pick")
-    T.eq(said(Drawer), "When it's ready, glow with the spell's style in gold.\nWhile it's cooling down, hide it.")
+    T.eq(said(Drawer), "When ready, glow with the spell's style in gold.\nWhile on cooldown, hide.")
     unspy()
     noErrors()
 end)
@@ -842,7 +843,7 @@ T.test("drawer writes: removing a line clears its fields", function()
     T.eq(table.concat(log, ","), "readyGlow", "the glow, written back to Daylight UI's default")
     T.isnil(pieceOf(k.clap).readyGlow, "its setter drops the default")
     T.eq(cardReads(AB, "readyGlow"), false, "the card's Glow is off")
-    T.eq(said(Drawer), "While it's cooling down, make it see-through.")
+    T.eq(said(Drawer), "While on cooldown, fade.")
     -- An unfinished line goes without a write.
     addLink(Drawer, "line"):Click()
     local before = db()
@@ -887,7 +888,7 @@ T.test("drawer writes: a refused write leaves DaylightUIDB unchanged and shows t
     T.eq(lines[1].said, Drawer.REFUSED.combat, "the reason, in plain words")
     local bad = DUI.API.Colors().BAD
     T.deq(rgb(lines[1].tokens[1].text), { bad[1], bad[2], bad[3] }, "in BAD")
-    T.eq(sentences(Drawer)[2].said, "While it's cooling down, make it see-through.", "the layout as it is")
+    T.eq(sentences(Drawer)[2].said, "While on cooldown, fade.", "the layout as it is")
     -- A line Daylight UI's card no longer offers this piece (Gray out on a bar) stays
     -- as it is: it shows in OFF and doesn't stop other writes.
     set.pieces[k.rage].desat = "grey"
@@ -1035,7 +1036,7 @@ T.test("drawer writes: a glow color back to the accent writes nil on Daylight UI
     T.isnil(pieceOf(k.clap).readyGlowColor, "the accent again")
     T.eq(pieceOf(k.clap).readyGlow, true, "still lit")
     T.eq(#blocksWith(Drawer, "notice"), 0, "no note")
-    T.eq(sentences(Drawer)[1].said, "When it's ready, glow with the spell's style in the accent color.")
+    T.eq(sentences(Drawer)[1].said, "When ready, glow with the spell's style in the accent color.")
     noErrors()
 end)
 
@@ -1113,7 +1114,7 @@ T.test("drawer buff extras: hide the sweep, color it (with its alpha), offered a
     T.eq(stub.Text(strip(Drawer).chip.nosweep.text), "hide the sweep")
     pick(Drawer, "nosweep")
     T.eq(pieceOf(k.shout).noDurationSwipe, true, "written live")
-    T.eq(sentences(Drawer)[1].said, "While it's active, hide the sweep.")
+    T.eq(sentences(Drawer)[1].said, "While active, hide the sweep.")
     local keepPicker = rawget(_G, "ColorPickerFrame")
     local info
     _G.ColorPickerFrame = { SetupColorPickerAndShow = function(_, t) info = t end,
@@ -1122,7 +1123,7 @@ T.test("drawer buff extras: hide the sweep, color it (with its alpha), offered a
     local ok, err = pcall(function()
         pick(Drawer, "tint")
         T.isnil(pieceOf(k.shout).noDurationSwipe, "the sweep is back")
-        T.eq(sentences(Drawer)[1].said, "While it's active, color the sweep in the accent color.")
+        T.eq(sentences(Drawer)[1].said, "While active, color the sweep in the accent color.")
         wordOf(Drawer, 1, "color"):Click()
         pick(Drawer, "pick")
         T.truthy(info and info.hasOpacity, "the picker shows its opacity bar")
@@ -1198,7 +1199,7 @@ end)
 T.test("drawer style: each glow line has its own style word, written live", function()
     local DUI, ns, Drawer, AB, k, _, Ed = editorWorld()
     Ed.Select(k.clap)
-    T.eq(sentences(Drawer)[1].said, "When it's ready, glow with the spell's style in gold.")
+    T.eq(sentences(Drawer)[1].said, "When ready, glow with the spell's style in gold.")
     wordOf(Drawer, 1, "style"):Click()
     T.eq(strip(Drawer).heading, "Choose a glow style:")
     local want = { "piece", "ring" }
@@ -1212,12 +1213,12 @@ T.test("drawer style: each glow line has its own style word, written live", func
     local profile = ns.Bridge.ProfileOf(1)
     T.deq(EZCDMDB.glowStyle[profile][k.clap], { ready = "twinkle" }, "EZ-CDM's, by moment")
     T.eq(pieceOf(k.clap).glowStyle, "comet", "the piece's own style untouched")
-    T.eq(sentences(Drawer)[1].said, "When it's ready, glow with a Twinkle in gold.")
+    T.eq(sentences(Drawer)[1].said, "When ready, glow with a Twinkle in gold.")
     T.eq(blockWith(Drawer, "style").said, "Other glows use Comet.", "the piece's style, for the rest")
     -- Back to the spell's style.
     pick(Drawer, "piece")
     T.isnil(EZCDMDB.glowStyle[profile], "cleared")
-    T.eq(sentences(Drawer)[1].said, "When it's ready, glow with the spell's style in gold.")
+    T.eq(sentences(Drawer)[1].said, "When ready, glow with the spell's style in gold.")
     -- Another action drops the style; a line that isn't a glow has no style word.
     pick(Drawer, "circle")
     wordOf(Drawer, 1, "action"):Click()
@@ -1237,7 +1238,7 @@ T.test("drawer look: the cooldown's sweep and the almost-ready color, on cooldow
     T.eq(keysText(strip(Drawer).keys), "numbers")
     pick(Drawer, "numbers")
     T.eq(pieceOf(k.clap).look.low, true, "the card's Color when almost ready")
-    T.eq(sentences(Drawer)[3].said, "When it's almost ready, color the numbers in red for the last 3 seconds.",
+    T.eq(sentences(Drawer)[3].said, "When almost ready, color the numbers in red for the last 3 seconds.",
         "Daylight UI's own color and seconds")
     wordOf(Drawer, 3, "seconds"):Click()
     T.eq(strip(Drawer).heading, "Choose how many seconds:")
@@ -1492,12 +1493,12 @@ T.test("drawer: EZ-CDM's up glow on a holder piece reads as the line, with its r
     stub.RunTimers()
     AB.CdmEditor.Select(k.shout)
     -- Daylight UI's own glow, set on its card, reads as the line with no note.
-    T.eq(said(Drawer), "While it's active, glow in red.")
+    T.eq(said(Drawer), "While active, glow in red.")
     T.isnil(blockWith(Drawer, "ezGlow"), "still Daylight UI's glow until the next write")
     T.truthy(ns.Draft.Write(k.shout, ns.Draft.Rules(k.shout)))
     ns.Bridge.EditorChanged(); stub.RunTimers()
     T.deq(ns.Effects.Get(k.shout), RED, "now EZ-CDM's rule")
-    T.eq(said(Drawer), "While it's active, glow in red.", "the same line")
+    T.eq(said(Drawer), "While active, glow in red.", "the same line")
     local note = blockWith(Drawer, "ezGlow")
     T.truthy(note, "the ring note")
     T.eq(note.said, W.ezGlow)
@@ -1531,7 +1532,7 @@ T.test("drawer: a ring the client won't take yet says it waits for a /reload", f
     T.eq(W.ezGlowReload, "It lights after a /reload. EZ asks for one as the editor closes.")
 end)
 
--- Battle Shout drawn by Daylight UI's aura icon holder, with "While it's active,
+-- Battle Shout drawn by Daylight UI's aura icon holder, with "While active,
 -- glow in red" made EZ-CDM's combat ring. style: a glow style saved first.
 local function ringWorld(style)
     local DUI, ns, Drawer, AB, k, set = layoutWorld()
@@ -1605,7 +1606,7 @@ local function fallOffNotes(Drawer)
     return table.concat(out, " ")
 end
 
--- Adds a line on Rend: "When it's about to fall off", then action.
+-- Adds a line on Rend: "When about to fall off", then action.
 local function addRecast(Drawer, action)
     addLink(Drawer, "line"):Click()
     pick(Drawer, "recast")
@@ -1621,7 +1622,7 @@ T.test("drawer fall-off: the lead and the sound, picked in the drawer, round-tri
     withHarmful({ [REND] = true }, function()
         Ed.Select(k.rend)
         local glow = addRecast(Drawer, "glow")
-        T.eq(sentences(Drawer)[glow].said, "When it's about to fall off (Daylight's timing), glow with the spell's style in the accent color.",
+        T.eq(sentences(Drawer)[glow].said, "When about to fall off (Daylight's timing), glow with the spell's style in the accent color.",
             "no lead yet: Daylight UI's own timing")
         T.eq(pieceOf(k.rend).clipGlow, true, "Daylight UI's recast glow")
         wordOf(Drawer, glow, "seconds"):Click()
@@ -1631,14 +1632,14 @@ T.test("drawer fall-off: the lead and the sound, picked in the drawer, round-tri
         T.eq(stub.Text(strip(Drawer).chip[5].text), "5 seconds")
         T.truthy(strip(Drawer).chip.daylight.on, "the current pick lit")
         pick(Drawer, 5)
-        T.eq(sentences(Drawer)[glow].said, "When it's about to fall off (5 seconds before), glow with the spell's style in the accent color.")
+        T.eq(sentences(Drawer)[glow].said, "When about to fall off (5 seconds before), glow with the spell's style in the accent color.")
         local profile = ns.Bridge.ProfileOf(1)
         T.deq(EZCDMDB.fallOff[profile][k.rend], { lead = 5 }, "EZ-CDM's rule")
         -- A sound on the same moment takes the piece's lead, and joins the glow's line.
         local sound = addRecast(Drawer, "sound")
         T.eq(#sentences(Drawer), glow, "one line, two actions")
         sound = glow
-        T.eq(sentences(Drawer)[glow].said, "When it's about to fall off (5 seconds before), glow with the spell's style "
+        T.eq(sentences(Drawer)[glow].said, "When about to fall off (5 seconds before), glow with the spell's style "
             .. "in the accent color and play Proc.")
         local rule = EZCDMDB.fallOff[profile][k.rend]
         T.eq(rule.lead, 5)
@@ -1648,7 +1649,7 @@ T.test("drawer fall-off: the lead and the sound, picked in the drawer, round-tri
         -- The lead is one per piece: a pick on either line sets both.
         wordOf(Drawer, sound, "seconds"):Click()
         pick(Drawer, 8)
-        T.eq(sentences(Drawer)[glow].said, "When it's about to fall off (8 seconds before), glow with the spell's style "
+        T.eq(sentences(Drawer)[glow].said, "When about to fall off (8 seconds before), glow with the spell's style "
             .. "in the accent color and play Proc.")
         T.eq(EZCDMDB.fallOff[profile][k.rend].lead, 8)
         -- Back to Daylight UI's timing: the sound stays, the lead goes. The line has one
@@ -1657,7 +1658,7 @@ T.test("drawer fall-off: the lead and the sound, picked in the drawer, round-tri
         pick(Drawer, "daylight")
         T.isnil(EZCDMDB.fallOff[profile][k.rend].lead)
         T.eq(EZCDMDB.fallOff[profile][k.rend].sound, rule.sound)
-        T.eq(sentences(Drawer)[sound].said, "When it's about to fall off (Daylight's timing), glow with the spell's "
+        T.eq(sentences(Drawer)[sound].said, "When about to fall off (Daylight's timing), glow with the spell's "
             .. "style in the accent color and play Proc.")
         -- Moved to another moment, a line drops its lead.
         pick(Drawer, 3)
@@ -1787,7 +1788,7 @@ T.test("drawer fall-off: a proc EZ-CDM draws says why it has no fall-off moment"
         T.deq(rgb(notes[1].tokens[1].text), { label[1], label[2], label[3] }, "small, in LABEL")
         -- The up ring is still offered, with its own note once set.
         addLink(Drawer, "line"):Click()
-        T.truthy(strip(Drawer).chip.up, "While it's active is still there")
+        T.truthy(strip(Drawer).chip.up, "While active is still there")
         T.isnil(strip(Drawer).chip.recast)
         T.isnil(blockWith(Drawer, "ezReload"), "no fall-off ring waiting for a /reload")
     end)
@@ -1804,8 +1805,8 @@ T.test("drawer recipes: + a recipe opens chips of the fitting recipes; a pick me
     local DUI, ns, Drawer, _, k, _, Ed = editorWorld()
     local G = ns.Grammar
     Ed.Select(k.clap)
-    T.eq(said(Drawer), "When it's ready, glow with the spell's style in gold.\n"
-        .. "While it's cooling down, make it see-through.")
+    T.eq(said(Drawer), "When ready, glow with the spell's style in gold.\n"
+        .. "While on cooldown, fade.")
     local link = addLink(Drawer, "recipe")
     T.truthy(link, "the recipe link")
     T.eq(stub.Text(link.text), "+ a recipe")
@@ -1828,8 +1829,8 @@ T.test("drawer recipes: + a recipe opens chips of the fitting recipes; a pick me
     T.eq(pieceOf(k.clap).readySound, "file:568016", "Daylight UI's Proc sound")
     -- The glow is replaced by one in the accent, which Daylight UI 2.2.6 writes back.
     T.isnil(pieceOf(k.clap).readyGlowColor, "the gold is gone")
-    T.eq(said(Drawer), "When it's ready, glow with the spell's style in the accent color and play Proc.\n"
-        .. "While it's cooling down, make it see-through.",
+    T.eq(said(Drawer), "When ready, glow with the spell's style in the accent color and play Proc.\n"
+        .. "While on cooldown, fade.",
         "the glow replaced, the sound added to its line, read back in the grammar's order")
     T.falsy(blockWith(Drawer, "notice"), "no accent note")
     -- Every word stays clickable.
@@ -1838,7 +1839,7 @@ T.test("drawer recipes: + a recipe opens chips of the fitting recipes; a pick me
     pick(Drawer, "outOfWay")
     T.eq(pieceOf(k.clap).onCd, "hide")
     T.eq(#sentences(Drawer), 2, "nothing doubled")
-    T.eq(sentences(Drawer)[2].said, "While it's cooling down, hide it.")
+    T.eq(sentences(Drawer)[2].said, "While on cooldown, hide.")
     -- The group recipe writes the group word.
     pick(Drawer, "fightOnly")
     T.eq(chainOf(k.rend).combat, true, "on the group")
@@ -1972,7 +1973,7 @@ T.test("drawer strip stays: a pick keeps it open on the same word with the new p
     T.eq(strip(Drawer).heading, Drawer.HEADINGS.action, "same heading")
     T.truthy(strip(Drawer).chip.hide.on, "the new pick is lit")
     T.falsy(strip(Drawer).chip.fade.on, "the old one is not")
-    T.eq(sentences(Drawer)[2].said, "While it's cooling down, hide it.", "the sentence above redrew")
+    T.eq(sentences(Drawer)[2].said, "While on cooldown, hide.", "the sentence above redrew")
     -- Several picks in a row, no click on the word between them.
     pick(Drawer, "fade")
     T.eq(pieceOf(k.clap).onCd, "fade")
@@ -1988,17 +1989,17 @@ end)
 T.test("drawer strip stays: it follows a line the grammar moves, and a blank filling in", function()
     local _, _, Drawer, _, k, _, Ed = editorWorld()
     Ed.Select(k.clap)
-    -- "When it's ready" becomes "When it becomes castable", which reads after the cooldown line.
+    -- "When ready" becomes "When castable again", which reads after the cooldown line.
     wordOf(Drawer, 1, "moment"):Click()
     pick(Drawer, "usable")
-    local at = sentenceStarting(Drawer, "When it becomes castable")
+    local at = sentenceStarting(Drawer, "When castable again")
     T.eq(at, 2, "the line moved down")
     T.eq(Drawer.Slot().id, "line:2:moment", "the strip went with it")
     T.eq(Drawer.Slot().kind, "moment")
     T.truthy(strip(Drawer).chip.usable.on and not strip(Drawer).chip.ready.on, "lit on its new moment")
     -- A pick from here changes that line, not the one now at index 1.
     pick(Drawer, "ready")
-    T.eq(sentenceStarting(Drawer, "When it's ready"), 1, "back up")
+    T.eq(sentenceStarting(Drawer, "When ready"), 1, "back up")
     T.eq(Drawer.Slot().id, "line:1:moment")
     T.truthy(strip(Drawer).chip.ready.on)
     T.eq(pieceOf(k.clap).readyGlow, true)
@@ -2011,7 +2012,7 @@ T.test("drawer strip stays: it follows a line the grammar moves, and a blank fil
     wordOf(Drawer, 3, "action"):Click()
     pick(Drawer, "hide")
     T.eq(pieceOf(k.clap).onUnusable, "hide", "written once both were filled")
-    local now = sentenceStarting(Drawer, "When it's not usable")
+    local now = sentenceStarting(Drawer, "When it can't be used")
     T.eq(Drawer.Slot().id, "line:" .. now .. ":action", "the strip stays on that line's action, wherever it went")
     T.truthy(strip(Drawer).chip.hide.on)
     noErrors()
@@ -2167,7 +2168,7 @@ T.test("drawer strip closes: a press in empty drawer space or outside it, not on
     stub.FireEvent("GLOBAL_MOUSE_DOWN", "LeftButton")
     stub.MouseLeave(Drawer.Clip())
     noStrip(Drawer, "a press on empty drawer space")
-    T.eq(sentences(Drawer)[2].said, "While it's cooling down, make it see-through.", "the pick stays written")
+    T.eq(sentences(Drawer)[2].said, "While on cooldown, fade.", "the pick stays written")
     -- Anywhere outside.
     wordOf(Drawer, 1, "moment"):Click()
     T.truthy(Drawer.Slot())

@@ -271,7 +271,7 @@ local CASES = {
     { L("almost", "numbers"), { look = { low = true } } },
     { L("almost", "numbers", COLOR), { look = { low = true, lowColor = COLOR } } },
     { { moment = "almost", action = "numbers", at = 5 }, { look = { low = true, lowAt = 5 } } },
-    -- A glow when it wears off is the glow while it's not active (Grammar.Canonical).
+    -- A glow when it wears off is the glow while not active (Grammar.Canonical).
     { L("ends", "glow"), { missingGlow = true } },
     { L("ends", "glow", COLOR), { missingGlow = true, missingGlowColor = COLOR } },
     { { moment = "chargesLeft", action = "glow", n = 2 }, { ["ez:chargesLeft:glow"] = { n = 2 } } },
@@ -896,34 +896,36 @@ T.test("grammar words: Describe says each line in US English", function()
     local quest = (ns.Bridge.SoundChoices())[SOUND]
     T.eq(type(quest), "string", "Daylight UI names the sound")
     local cases = {
-        { L("always", "show"), "Always show it." },
-        { L("ready", "show"), "When it's ready, show it." },
-        { L("ready", "glow"), "When it's ready, glow." },
-        { L("ready", "glow", COLOR), "When it's ready, glow in the color you picked." },
-        { L("ready", "fade", 0.25), "When it's ready, make it see-through (25% visible)." },
-        { L("ready", "sound", SOUND), "When it's ready, play \"" .. quest .. "\"." },
-        { L("cooldown", "fade"), "While it's cooling down, make it see-through." },
-        { L("cooldown", "gray"), "While it's cooling down, turn it gray." },
-        { L("cooldown", "color"), "While it's cooling down, keep its color." },
-        { L("unusable", "hide"), "When it's not usable, hide it." },
-        { L("blocked", "gray"), "When I can't cast it, turn it gray." },
-        { L("short", "hide"), "When I don't have enough rage, hide it." },
-        { L("usable", "glow"), "When it becomes castable, glow." },
-        { L("up", "hide"), "While it's active, hide it." },
-        { L("ends", "sound", SOUND), "When it wears off, play \"" .. quest .. "\"." },
-        { L("missing", "show"), "While it's not active, show it." },
-        { L("recast", "glow"), "When it's about to fall off, glow." },
+        { L("always", "show"), "Always show." },
+        { L("ready", "show"), "When ready, show." },
+        { L("ready", "glow"), "When ready, glow." },
+        { L("ready", "glow", COLOR), "When ready, glow." },
+        { L("ready", "fade", 0.25), "When ready, fade (25% visible)." },
+        { L("ready", "sound", SOUND), "When ready, play a sound." },
+        { L("cooldown", "fade"), "While on cooldown, fade." },
+        { L("cooldown", "gray"), "While on cooldown, turn gray." },
+        { L("cooldown", "color"), "While on cooldown, keep its color." },
+        { L("unusable", "hide"), "When it can't be used, hide." },
+        { L("blocked", "gray"), "When not ready, turn gray." },
+        { L("short", "hide"), "When low rage, hide." },
+        { L("usable", "glow"), "When castable again, glow." },
+        { L("up", "hide"), "While active, hide." },
+        { L("ends", "sound", SOUND), "When it wears off, play a sound." },
+        { L("missing", "show"), "While not active, show." },
+        { L("recast", "glow"), "When about to fall off, glow." },
     }
     for _, c in ipairs(cases) do T.eq(G.Describe(c[1]), c[2]) end
-    -- Every pair the map has says something of its own.
+    -- Every pair the map has says something of its own. A merged moment shows under
+    -- the moment it merges into, so it may read the same as that one.
     local said = {}
     for _, m in ipairs(G.MOMENTS) do
         for _, a in ipairs(G.ACTIONS) do
             if G.MAP[m][a] then
                 local text = G.Describe(L(m, a, a == "sound" and SOUND or nil))
-                T.truthy(not said[text], text .. " is said once")
+                local into = G.MERGED[m] and G.MERGED[m].into
+                T.truthy(not said[text] or (into and said[text] == into), text .. " is said once")
                 T.truthy(text:find("%.$") and not text:lower():find("colour") and not text:find("grey"), text)
-                said[text] = true
+                said[text] = said[text] or m
             end
         end
     end
@@ -933,12 +935,12 @@ end)
 
 -- The spec's "Player wording" table, as the player reads it.
 local PLAYER_MOMENTS = {
-    ready = "When it's ready", cooldown = "While it's cooling down", unusable = "When it's not usable",
-    blocked = "When I can't cast it",
-    short = "When I don't have enough rage", usable = "When it becomes castable", up = "While it's active",
-    ends = "When it wears off", missing = "While it's not active", recast = "When it's about to fall off",
+    ready = "When ready", cooldown = "While on cooldown", unusable = "When it can't be used",
+    blocked = "When not ready",
+    short = "When low rage", usable = "When castable again", up = "While active",
+    ends = "When it wears off", missing = "While not active", recast = "When about to fall off",
 }
-local PLAYER_ACTIONS = { fade = "make it see-through", gray = "turn it gray", color = "keep its color" }
+local PLAYER_ACTIONS = { fade = "fade", gray = "turn gray", color = "keep its color" }
 local PLAYER_GROUP = {
     combat = "only show it in combat", target = "only when I have a target", group = "only in a group",
     mounted = "hide it while mounted",
@@ -957,11 +959,177 @@ T.test("grammar wording: every moment, action, group and form word reads as the 
     end
     for a, want in pairs(PLAYER_ACTIONS) do
         T.eq(G.WORDING.actions[a], want, a)
-        T.eq(G.Describe(L("cooldown", a)), "While it's cooling down, " .. want .. ".", "Describe says it: " .. a)
+        T.eq(G.Describe(L("cooldown", a)), "While on cooldown, " .. want .. ".", "Describe says it: " .. a)
     end
     for w, want in pairs(PLAYER_GROUP) do T.eq(G.GroupWords(w, true), want, w) end
     for v, want in pairs(PLAYER_WHERE) do T.eq(G.GroupWords("where", v), want, v) end
     T.eq(G.FormWords("Battle Stance"), "hide it while I'm in Battle Stance")
+    noErrors()
+end)
+
+-- An Options row as text: "Style: Comet · Color: accent".
+local function optionsText(o)
+    local out = {}
+    for i, p in ipairs(o) do out[i] = p.label .. ": " .. p.value end
+    return table.concat(out, " · ")
+end
+
+T.test("grammar options: the sentence says what happens, the Options row says how", function()
+    local _, ns, G = world()
+    local quest = (ns.Bridge.SoundChoices())[SOUND]
+    local glow = { moment = "ready", action = "glow", style = "comet", value = COLOR }
+    local said, o = G.Split(glow)
+    T.eq(said, "When ready, glow.")
+    T.eq(optionsText(o), "Style: Comet · Color: a pick")
+    T.eq(o[1].key .. " " .. o[2].key, "style color", "each pick keyed as the drawer's word")
+    T.deq(o[2].rgb, COLOR, "the picked color goes with it")
+    T.eq(optionsText(G.Options(L("ready", "glow"))), "Style: the spell's style · Color: accent")
+    T.eq(optionsText(G.Options(L("ready", "sound", SOUND))), "Sound: " .. quest)
+    T.eq(optionsText(G.Options(L("unusable", "flash"))), "Repeat: once")
+    T.eq(optionsText(G.Options(L("unusable", "flash", { again = true }))), "Repeat: until it stops")
+    T.eq(optionsText(G.Options(L("blocked", "flare"))), "Flare: Sunrise · Moves: Pulse · Sound: Proc Alerts' sound")
+    T.eq(optionsText(G.Options(L("blocked", "flare", { design = "flames", anim = "impact", sound = SOUND }))),
+        "Flare: Flames · Moves: Impact · Sound: " .. quest)
+    T.eq(optionsText(G.Options(L("blocked", "text", "Kick!"))), "Words: Kick!")
+    T.eq(optionsText(G.Options(L("blocked", "text"))), "Words: type…", "no words yet: the blank")
+    T.eq(optionsText(G.Options(L("always", "fill"))), "Fills: down · Color: accent")
+    T.eq(optionsText(G.Options(L("always", "fill", { dir = "rise", color = "shift" }))),
+        "Fills: up · Color: changes as it runs out")
+    T.eq(optionsText(G.Options(L("always", "fill", { color = COLOR }))), "Fills: down · Color: a pick")
+    T.eq(#G.Options(L("cooldown", "gray")), 0, "an action with no how has no Options row")
+    T.eq(#G.Options({ moment = "ready" }), 0, "nor a line with no action yet")
+    T.eq(optionsText(G.RowOptions({ L("ready", "glow"), L("ready", "sound", SOUND) })),
+        "Style: the spell's style · Color: accent · Sound: " .. quest, "a row's picks in reading order")
+    -- No sentence carries an Options word, and no label or value reads as a gloss.
+    for _, m in ipairs(G.MOMENTS) do
+        for _, a in ipairs(G.ACTIONS) do
+            if G.MAP[m][a] then
+                local line = L(m, a, a == "sound" and SOUND or nil)
+                local text, opts = G.Split(line)
+                T.falsy(text:find("(", 1, true) and m ~= "recast" and a ~= "fade", text)
+                for _, p in ipairs(opts) do
+                    T.truthy(p.label and not p.label:find("[%(%)·]"), m .. " " .. a .. " " .. tostring(p.label))
+                    T.truthy(type(p.value) == "string" and not p.value:find("[%(%)·]"), m .. " " .. a)
+                end
+            end
+        end
+    end
+    noErrors()
+end)
+
+-- Every moment, condition and action the grammar knows, by word.
+local function choices(ns, G)
+    local out = { moment = {}, condition = {}, action = {} }
+    for _, m in ipairs(G.MOMENTS) do out.moment[#out.moment + 1] = m end
+    for _, c in ipairs(ns.Conditions.List()) do out.condition[#out.condition + 1] = c.key end
+    for _, a in ipairs(G.ACTIONS) do out.action[#out.action + 1] = a end
+    return out
+end
+
+T.test("grammar panel: every moment, condition and action in exactly one group", function()
+    local _, ns, G = world()
+    local all = choices(ns, G)
+    T.truthy(#all.condition > 30 and #all.moment > 30, "the registry is in")
+    for word, keys in pairs(all) do
+        for _, k in ipairs(keys) do
+            local m = word == "condition" and ns.Conditions.Get(k).moment or k
+            local n = 0
+            for _, g in ipairs(G.GROUPS[word == "action" and "action" or "moment"]) do
+                local hit = false
+                for _, x in ipairs(g.keys) do hit = hit or x == m end
+                for _, pat in ipairs(g.match or {}) do hit = hit or m:find(pat) ~= nil end
+                if hit then n = n + 1 end
+            end
+            T.eq(n, 1, word .. " " .. k .. " is in one group")
+            T.truthy(G.GroupOf(word, k), word .. " " .. k)
+        end
+    end
+    -- No group names a choice the grammar doesn't have.
+    local known = {}
+    for _, k in ipairs(all.moment) do known[k] = true end
+    for _, g in ipairs(G.GROUPS.moment) do
+        for _, k in ipairs(g.keys) do T.truthy(known[k], "moment " .. k .. " exists") end
+    end
+    known = {}
+    for _, k in ipairs(all.action) do known[k] = true end
+    for _, g in ipairs(G.GROUPS.action) do
+        for _, k in ipairs(g.keys) do T.truthy(known[k], "action " .. k .. " exists") end
+    end
+    T.eq(G.GroupOf("condition", "cantCast"), "spell")
+    T.eq(G.GroupOf("moment", "short"), "me")
+    T.eq(G.GroupOf("moment", "formBattle"), "me")
+    T.eq(G.GroupOf("moment", "targetLow"), "target")
+    T.eq(G.GroupOf("action", "blue"), "icon")
+    T.eq(G.GroupOf("action", "screen"), "alerts")
+    T.isnil(G.GroupOf("moment", "nothing"))
+    local groups = G.PanelGroups("moment", { "inCombat", "ready", "hasTarget", "blocked" })
+    T.eq(#groups, 3)
+    T.eq(groups[1].heading .. "/" .. groups[2].heading .. "/" .. groups[3].heading, "The spell/My target/Me")
+    T.eq(table.concat(groups[1].keys, " "), "ready blocked", "in the order given")
+    local acts = G.PanelGroups("action", { "sound", "gray", "glow" })
+    T.eq(acts[1].heading .. "/" .. acts[2].heading .. "/" .. acts[3].heading, "Effects/Icon/Alerts")
+    noErrors()
+end)
+
+T.test("grammar panel: each choice's plain name, never a gloss", function()
+    local _, ns, G = world()
+    local names = {
+        always = "Always", ready = "When ready", cooldown = "While on cooldown", almost = "When almost ready",
+        blocked = "When not ready", unusable = "When it can't be used", usable = "When castable again",
+        onlyGcd = "During the global cooldown", offCooldown = "When off cooldown", chargesLeft = "Charges down to N",
+        up = "While active", ends = "When it wears off", missing = "While not active",
+        recast = "When about to fall off", active = "While its buff is up", noBuff = "While its buff is off",
+        hasTarget = "Have a target", targetEnemy = "Is an enemy", targetBoss = "Is a boss",
+        outOfRange = "Is out of range", targetCasting = "Is casting", targetLow = "Below N% health",
+        playerLow = "Below N% health", powerLow = "Rage below N%", short = "Low rage", inCombat = "In combat",
+        noCombat = "Out of combat", inGroup = "In a group", inInstance = "In a dungeon or raid",
+        formBattle = "In Battle Stance", weaponBuffMissing = "Weapon buff missing",
+    }
+    for m, want in pairs(names) do T.eq(G.PanelName("moment", m), want, m) end
+    T.eq(G.PanelName("moment", "targetLow", 20), "Below 20% health", "with its number")
+    T.eq(G.PanelName("condition", "cantCast"), "When not ready", "a condition by its own key")
+    T.eq(G.PanelName("condition", "noMana"), "Low rage")
+    T.eq(G.PanelName("action", "halo"), "Light a halo")
+    T.eq(G.PanelName("action", "sound"), "Play a sound")
+    local all = choices(ns, G)
+    for word, keys in pairs(all) do
+        for _, k in ipairs(keys) do
+            local name = G.PanelName(word, k)
+            T.truthy(not name:find(" · ", 1, true) and not name:find("[%(%):]"), word .. " " .. k .. ": " .. name)
+            T.truthy(name:find("^%u"), name)
+        end
+    end
+    noErrors()
+end)
+
+T.test("grammar search: hidden everyday words find a choice by its plain name", function()
+    local _, ns, G = world()
+    local found = G.Find("moment", "not ready", G.MOMENTS)
+    local names = {}
+    for _, m in ipairs(found) do names[G.PanelName("moment", m)] = true end
+    for _, want in ipairs({ "When not ready", "While on cooldown", "When it can't be used" }) do
+        T.truthy(names[want], "\"not ready\" finds " .. want)
+    end
+    for name in pairs(names) do
+        T.truthy(name == "When not ready" or name == "While on cooldown" or name == "When it can't be used",
+            "and nothing else: " .. name)
+    end
+    T.deq(G.Find("moment", "  NOT Ready ", { "ready", "blocked" }), { "blocked" }, "any case, spaces trimmed")
+    T.deq(G.Find("moment", "", { "ready", "blocked" }), { "ready", "blocked" }, "an empty search finds all")
+    T.deq(G.Find("moment", "oom", { "ready", "short", "blocked", "powerLow" }), { "short", "blocked", "powerLow" })
+    T.deq(G.Find("condition", "fight", { "inCombat", "targetBoss", "noCombat" }), { "inCombat", "targetBoss", "noCombat" })
+    T.deq(G.Find("moment", "stance", { "formBattle", "ready" }), { "formBattle" }, "a form by FIND.form")
+    T.deq(G.Find("action", "highlight", G.ACTIONS), { "glow" })
+    T.deq(G.Find("action", "halo", G.ACTIONS), { "halo" }, "by its name")
+    -- Every choice has a hidden word of its own, and none is shown.
+    local all = choices(ns, G)
+    for word, keys in pairs(all) do
+        for _, k in ipairs(keys) do
+            local words = G.FindWords(word, k)
+            T.truthy(#words > 0, word .. " " .. k .. " has hidden words")
+            for _, w in ipairs(words) do T.eq(w, w:lower(), word .. " " .. k .. ": " .. w) end
+        end
+    end
     noErrors()
 end)
 
@@ -970,7 +1138,7 @@ T.test("grammar wording: Always reads as one phrase with no comma", function()
     local phrase, joint = G.MomentWords("always")
     T.eq(phrase, "Always")
     T.eq(joint, " ", "no comma after Always")
-    T.eq(G.Describe(L("always", "show")), "Always show it.")
+    T.eq(G.Describe(L("always", "show")), "Always show.")
     T.eq(G.WORDING.moments.always, "Always", "the chip and the sentence read the same table")
     noErrors()
 end)
@@ -981,7 +1149,7 @@ T.test("grammar wording: placeholders and strip headings", function()
     T.eq(G.WORDING.chooseWhat, "choose what happens")
     T.eq(G.MomentWords(nil), "choose a moment", "a moment not picked yet reads as its blank")
     T.eq(G.Describe({}), "Choose a moment, choose what happens.", "a new line")
-    T.eq(G.Describe(L("ready", nil)), "When it's ready, choose what happens.")
+    T.eq(G.Describe(L("ready", nil)), "When ready, choose what happens.")
     T.deq(G.WORDING.headings, {
         moment = "Choose a moment:", action = "Choose what happens:", color = "Choose a color:",
         sound = "Choose a sound:", fade = "Choose how much shows:", group = "Choose for the whole group:",
@@ -1002,9 +1170,9 @@ end)
 
 T.test("grammar: IsDefault finds a finished line that asks for Daylight UI's default", function()
     local _, _, G = world()
-    T.truthy(G.IsDefault(L("always", "show")), "Always show it.")
-    T.truthy(G.IsDefault(L("unusable", "show")), "When I can't cast it, show it.")
-    T.falsy(G.IsDefault(L("ready", "fade")), "When it's ready, make it see-through.")
+    T.truthy(G.IsDefault(L("always", "show")), "Always show.")
+    T.truthy(G.IsDefault(L("unusable", "show")), "When not ready, show.")
+    T.falsy(G.IsDefault(L("ready", "fade")), "When ready, fade.")
     T.falsy(G.IsDefault(L("ready", "glow")), "a glow")
     T.falsy(G.IsDefault(L("ready", nil)), "a line with a blank")
     T.falsy(G.IsDefault(L("always", "hide")), "no such sentence")
@@ -1014,7 +1182,7 @@ end)
 T.test("grammar wording: short names the class's power, from the game", function()
     local _, _, G = world()
     T.eq(G.PowerName(), "rage", "the game's name for the player's power, in a sentence's case")
-    T.eq(G.MomentWords("short"), "When I don't have enough rage")
+    T.eq(G.MomentWords("short"), "When low rage")
     _G.RAGE = nil
     T.eq(G.PowerName(), "power", "no name from the game: the plain word")
     _G.RAGE = "Rage"
@@ -1040,7 +1208,7 @@ T.test("grammar notes: the glow that wins, by Daylight UI's priority", function(
     local all = G.Notes(rulesOf({ L("ready", "glow"), L("usable", "glow"), L("up", "glow"), L("recast", "glow"),
         L("missing", "glow"), L("ready", "hide") }))
     T.eq(winners(all), "missing>usable missing>ready recast>up recast>usable recast>ready up>usable up>ready usable>ready")
-    T.eq(all[1].text, "Only one glow shows at a time. When both apply, the glow while it's not active shows instead of the glow when it becomes castable.")
+    T.eq(all[1].text, "Only one glow shows at a time. When both apply, the glow while not active shows instead of the glow when castable again.")
     noErrors()
 end)
 
@@ -1796,10 +1964,10 @@ T.test("grammar fall-off: the sentence and the limit notes", function()
     local _, _, G = world()
     local W = G.WORDING
     T.eq(G.Describe({ moment = "recast", action = "glow", at = 5 }),
-        "When it's about to fall off (5 seconds before), glow.")
-    T.eq(G.Describe({ moment = "recast", action = "glow" }), "When it's about to fall off, glow.")
+        "When about to fall off (5 seconds before), glow.")
+    T.eq(G.Describe({ moment = "recast", action = "glow" }), "When about to fall off, glow.")
     T.eq(G.Describe({ moment = "almost", action = "numbers", at = 3 }),
-        "When it's almost ready, color the numbers for the last 3 seconds.", "only the fall-off moment takes a lead")
+        "When almost ready, color the numbers for the last 3 seconds.", "only the fall-off moment takes a lead")
     local function codesOf(kind)
         local out = {}
         for _, n in ipairs(G.FallOffNotes(kind)) do out[#out + 1] = n.code end
@@ -1895,9 +2063,9 @@ end)
 T.test("grammar style: the words", function()
     local _, _, G = world()
     local W = G.WORDING
-    T.eq(G.Describe(GL("ready", "comet")), "When it's ready, glow with a Comet.")
-    T.eq(G.Describe(GL("ready", "comet", COLOR)), "When it's ready, glow with a Comet in the color you picked.")
-    T.eq(G.Describe(GL("ready")), "When it's ready, glow.", "no style of its own: no style words")
+    T.eq(G.Describe(GL("ready", "comet")), "When ready, glow.", "the style is in the Options row")
+    T.eq(G.Describe(GL("ready", "comet", COLOR)), "When ready, glow.")
+    T.eq(G.Describe(GL("ready")), "When ready, glow.", "no style of its own: no style words")
     T.eq(G.StyleWords("Comet"), "Other glows use Comet.", "the piece's style line")
     T.eq(W.lineStyle:format("Comet"), "with a Comet")
     T.eq(W.lineStyleNone:format(W.pieceStyle), "with the spell's style")
@@ -1928,18 +2096,18 @@ T.test("grammar recipes: the owner's twelve, their lines and names", function()
         said[#said + 1] = G.WORDING.recipes[k] .. ": " .. table.concat(out, " ")
     end
     T.eq(table.concat(said, "\n"), table.concat({
-        "Ready alert: When it's ready, glow. When it's ready, play \"Proc\".",
-        "Hidden: While it's cooling down, hide it.",
-        "Dim while cooling: While it's cooling down, make it see-through.",
-        "Can't cast: When I can't cast it, turn it gray.",
-        "Mana check: When I don't have enough " .. G.PowerName() .. ", tint it blue.",
-        "Almost there: When it's almost ready, color the numbers.",
-        "Now usable: When it becomes castable, glow.",
-        "Proc pop: While it's active, glow.",
-        "Missing reminder: While it's not active, glow.",
-        "Refresh warning: When it's about to fall off (5 seconds before), glow. "
-            .. "When it's about to fall off (5 seconds before), play \"Proc\".",
-        "Ended ping: When it wears off, play \"Proc\".",
+        "Ready alert: When ready, glow. When ready, play a sound.",
+        "Hidden: While on cooldown, hide.",
+        "Dim while cooling: While on cooldown, fade.",
+        "Can't cast: When not ready, turn gray.",
+        "Mana check: When low " .. G.PowerName() .. ", tint blue.",
+        "Almost there: When almost ready, color the numbers.",
+        "Now usable: When castable again, glow.",
+        "Proc pop: While active, glow.",
+        "Missing reminder: While not active, glow.",
+        "Refresh warning: When about to fall off (5 seconds before), glow. "
+            .. "When about to fall off (5 seconds before), play a sound.",
+        "Ended ping: When it wears off, play a sound.",
         "Fight only: ",
     }, "\n"))
     T.deq(G.RecipeLines("readyAlert")[2], { moment = "ready", action = "sound", value = PROC_SOUND })
@@ -2128,9 +2296,9 @@ T.test("grammar wash: not usable gray and short of power blue are EZ-CDM's own f
         for _, e in ipairs(G.EZ_FIELDS) do found = found or e == field end
         T.truthy(found, field .. " is EZ-CDM's own")
     end
-    T.eq(G.Describe(L("unusable", "gray")), "When it's not usable, turn it gray.")
-    T.eq(G.Describe(L("blocked", "gray")), "When I can't cast it, turn it gray.")
-    T.eq(G.Describe(L("short", "blue")), "When I don't have enough " .. G.PowerName() .. ", tint it blue.")
+    T.eq(G.Describe(L("unusable", "gray")), "When it can't be used, turn gray.")
+    T.eq(G.Describe(L("blocked", "gray")), "When not ready, turn gray.")
+    T.eq(G.Describe(L("short", "blue")), "When low " .. G.PowerName() .. ", tint blue.")
     T.falsy(G.IsDefault(L("unusable", "gray"), kind), "never Daylight UI's default")
     noErrors()
 end)

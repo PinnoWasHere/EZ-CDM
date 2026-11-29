@@ -2,8 +2,8 @@
 -- checkout at this tag (tests/ez_harness.lua). CI clones the tag; locally, point
 -- DUI_ROOT at a checkout or clone it into .daylight/DaylightUI.
 return {
-    tag = "v2.4.4",
-    version = "2.4.4",
-    commit = "6badcc7",
+    tag = "v2.4.5",
+    version = "2.4.5",
+    commit = "db2959b",
     repo = "https://github.com/dayightt/DaylightUI",
 }

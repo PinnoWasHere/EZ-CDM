@@ -21,7 +21,7 @@ ns.Grammar = Grammar
 -- Debug handle for an in-game check.
 EZCDM_Grammar = Grammar
 
--- "blocked" is EZ-CDM's "When I can't cast it" (Conditions.lua), placed beside the
+-- "blocked" is EZ-CDM's "When not ready" (Conditions.lua), placed beside the
 -- castable words.
 Grammar.MOMENTS = { "always", "ready", "cooldown", "almost", "blocked", "unusable", "short", "usable", "up", "ends",
                     "missing", "recast" }
@@ -1687,42 +1687,42 @@ Grammar.WORDING = {
                      almost = "When my totem is almost gone" },
     moments = {
         always = "Always",
-        ready = "When it's ready",
-        cooldown = "While it's cooling down",
-        almost = "When it's almost ready",
-        unusable = "When it's not usable",
-        short = "When I don't have enough %s",
-        usable = "When it becomes castable",
-        up = "While it's active",
+        ready = "When ready",
+        cooldown = "While on cooldown",
+        almost = "When almost ready",
+        unusable = "When it can't be used",
+        short = "When low %s",
+        usable = "When castable again",
+        up = "While active",
         ends = "When it wears off",
-        missing = "While it's not active",
-        recast = "When it's about to fall off",
+        missing = "While not active",
+        recast = "When about to fall off",
     },
     noComma = { always = true },
     actions = {
-        show = "show it", fade = "make it see-through", hide = "hide it", glow = "glow",
-        gray = "turn it gray", blue = "tint it blue", color = "keep its color", sound = "play a sound",
+        show = "show", fade = "fade", hide = "hide", glow = "glow",
+        gray = "turn gray", blue = "tint blue", color = "keep its color", sound = "play a sound",
         nosweep = "hide the sweep", nogcd = "hide the global cooldown sweep", tint = "color the sweep",
-        flash = "flash it", numbers = "color the numbers",
+        flash = "flash", numbers = "color the numbers",
         -- EZ-CDM's looks (Looks.lua).
         sparkle = "sparkle", screen = "flash the screen's edge",
-        pulse = "pulse it", border = "color its border", halo = "light a halo behind it",
-        text = "show words on it", swap = "swap its icon", flare = "flare around me",
-        fill = "fill it with",
+        pulse = "pulse", border = "color the border", halo = "light a halo",
+        text = "show words", swap = "swap the icon", flare = "flare around me",
+        fill = "fill with",
     },
-    -- A fill line's picks (Looks.lua): what it fills with (%s is the power name), its
-    -- shape and which way it fills, in brackets after the number. fillNever is why time
-    -- left isn't offered: a buff whose timer the game hides, one that never wears off,
-    -- or a debuff on your target, which Daylight UI times once per spell.
-    fillSources = { power = "my %s", time = "time left" },
+    -- A fill line's picks (Looks.lua): what it fills with (%s is the power name), in
+    -- the sentence; its shape, and which way it fills in the Options row. fillNever is
+    -- why remaining time isn't offered: a buff whose timer the game hides, one that
+    -- never wears off, or a debuff on your target, which Daylight UI times once per spell.
+    fillSources = { power = "my %s", time = "remaining time" },
     fillShapes = { bar = "thin bar" },
-    fillDirs = { drain = "drains", rise = "rises" },
+    fillDirs = { drain = "down", rise = "up" },
     -- A fill's color that shifts with the amount (Looks.FILL_SHIFT): Daylight UI's health
     -- gradient, green with much left and red with little.
     fillShift = "a color that shifts with the amount",
     fillNever = { hidden = "the game hides this buff's timer in a fight", untimed = "it never wears off",
                   target = "its timer is one per spell, not per target" },
-    -- A flare line's picks, in brackets after its action: Daylight UI's Proc Alerts
+    -- A flare line's picks, in its Options row: Daylight UI's Proc Alerts
     -- names for its designs and animations (DaylightUI_Procs/Data.lua), and the sound
     -- it plays with none picked.
     flareDesigns = { wings = "Wings", talons = "Talons", pillars = "Pillars", shards = "Shards", flames = "Flames",
@@ -1731,17 +1731,28 @@ Grammar.WORDING = {
     flareAnims = { strike = "Strike", breathe = "Breathe", pulse = "Pulse", impact = "Impact", flash = "Flash",
         still = "Still" },
     flareSound = "Proc Alerts' sound",
-    -- A flash line's pick after "flash it": once as the line turns on, or on each beat
-    -- while it holds.
-    flashRepeats = { once = "once", again = "again and again" },
-    -- A text look's words in a line ("show \"Kick!\" on it"), and its blank.
-    textShown = "show \"%s\" on it",
+    -- A flash line's repeat: once as the line turns on, or on each beat while it holds.
+    flashRepeats = { once = "once", again = "until it stops" },
+    -- A text look's blank, before its words are typed.
     chooseText = "type…",
     -- An icon look's blank and its picked word.
     chooseIcon = "pick…",
     iconPicked = "the icon you picked",
     -- An action's word at one moment, where it differs (an alias's, Grammar.Canonical).
     actionsAt = { ends = { glow = "glow until it's back" } },
+    -- The choice panel's group headings (Grammar.GROUPS), and each moment's name
+    -- there where it differs from its sentence start: %s is the power name, # the
+    -- number. A form's name there is its clause, capitalized.
+    groups = { spell = "The spell", target = "My target", me = "Me", effects = "Effects", icon = "Icon",
+               alerts = "Alerts" },
+    panel = {
+        chargesLeft = "Charges down to #",
+        hasTarget = "Have a target", targetEnemy = "Is an enemy", targetBoss = "Is a boss",
+        outOfRange = "Is out of range", targetCasting = "Is casting", targetLow = "Below #% health",
+        playerLow = "Below #% health", powerLow = "%s below #%", short = "Low %s", inCombat = "In combat",
+        noCombat = "Out of combat", inGroup = "In a group", inInstance = "In a dungeon or raid",
+        weaponBuffMissing = "Weapon buff missing",
+    },
     shows = { both = "show its buff, then its cooldown", cooldown = "show its cooldown", buff = "show only its buff" },
     -- The same picks for a spell with no real cooldown (kind.noCooldown).
     showsPlain = { both = "show it, with its buff while it lasts", cooldown = "show it", buff = "show only its buff" },
@@ -1772,7 +1783,7 @@ Grammar.WORDING = {
     hiddenButton = "Hidden: Daylight shows this spell only while a buff is up, and it has none.",
     fixShows = "Show its cooldown",
     fixShowsPlain = "Show it",
-    fixClause = "Add \"and its buff isn't active\"",
+    fixClause = "Add \"and its buff is off\"",
     -- Under Daylight UI's own Gray out line while an EZ-CDM gray line owns the gray.
     grayOwned = "EZ-CDM draws this gray, along with its own gray lines.",
     colorOwned = "EZ-CDM's gray lines decide when it turns gray.",
@@ -1838,7 +1849,14 @@ Grammar.WORDING = {
     -- The glow style of the spell's glows with none of their own (%s is the style's
     -- name, the card's label).
     style = "Other glows use %s",
-    -- A glow line's own style after "glow": "with a Comet" (%s is its name), or with
+    -- The Options row: each pick's label by its key, and the color words. A line's
+    -- sentence says what happens; its Options row says how (Grammar.Options).
+    options = {
+        style = "Style", color = "Color", fillDir = "Fills", sound = "Sound", flashRepeat = "Repeat",
+        design = "Flare", anim = "Moves", flareSound = "Sound", text = "Words",
+    },
+    optionColors = { accent = "accent", pick = "a pick", shift = "changes as it runs out" },
+    -- A glow line's own style in the drawer: "with a Comet" (%s is its name), or with
     -- none, "with the spell's style" (%s is pieceStyle).
     lineStyle = "with a %s",
     lineStyleNone = "with %s",
@@ -2054,6 +2072,178 @@ function Grammar.ClauseWords(key, n, kind)
     return forKind(fill(phrase, n, kind), kind)
 end
 
+-- ---------------------------------------------------------------------
+-- The choice panel: groups, names and hidden search words
+-- ---------------------------------------------------------------------
+
+-- Every moment and action in one group, in panel order. A condition is in its
+-- moment's group. match holds patterns for moments made per class (a form's).
+Grammar.GROUPS = {
+    moment = {
+        { key = "spell", keys = { "always", "ready", "cooldown", "cooling", "almost", "blocked", "unusable", "usable",
+            "onlyGcd", "offCooldown", "chargesLeft", "up", "ends", "missing", "recast", "active", "noBuff",
+            "totemDown", "totemUp" } },
+        { key = "target", keys = { "hasTarget", "targetEnemy", "targetBoss", "outOfRange", "targetCasting",
+            "targetLow" } },
+        { key = "me", keys = { "playerLow", "powerLow", "short", "inCombat", "noCombat", "inGroup", "inInstance",
+            "weaponBuffMissing" }, match = { "^form%u" } },
+    },
+    action = {
+        { key = "effects", keys = { "glow", "flash", "sparkle", "pulse", "halo", "flare", "border" } },
+        { key = "icon", keys = { "gray", "blue", "fill", "swap", "text", "hide", "fade", "show", "color", "tint",
+            "nosweep", "nogcd", "numbers" } },
+        { key = "alerts", keys = { "sound", "screen" } },
+    },
+}
+
+-- Everyday words a player may search for, per choice. They find a choice and are
+-- never shown. A form's words are FIND.form's.
+Grammar.FIND = {
+    moment = {
+        always = { "all the time", "every time", "constantly" },
+        ready = { "can cast", "usable", "available" },
+        cooldown = { "not ready", "cooling", "recharging", "cd" },
+        cooling = { "not ready", "cooling", "recharging", "cd" },
+        almost = { "nearly ready", "soon", "cooldown ending" },
+        blocked = { "can't cast", "cannot cast", "unusable", "oom", "not castable" },
+        unusable = { "not ready", "unusable", "not usable", "can't use", "blocked" },
+        usable = { "usable", "can cast", "ready again" },
+        onlyGcd = { "gcd", "global" },
+        offCooldown = { "ready", "cooldown done", "no cooldown" },
+        chargesLeft = { "stacks", "charges left", "few charges" },
+        up = { "buff up", "running", "proc" },
+        ends = { "faded", "expired", "ended", "buff gone", "falls off" },
+        missing = { "buff missing", "buff down", "not up", "reminder" },
+        recast = { "refresh", "expiring", "running out", "pandemic" },
+        active = { "buff up", "buff active", "running" },
+        noBuff = { "buff missing", "buff down", "not active" },
+        totemDown = { "totem gone", "no totem", "totem missing" },
+        totemUp = { "totem active", "totem out" },
+        hasTarget = { "targeting", "selected" },
+        targetEnemy = { "hostile", "attackable", "mob" },
+        targetBoss = { "boss fight", "elite", "raid boss" },
+        outOfRange = { "too far", "range" },
+        targetCasting = { "interrupt", "kick", "cast bar", "channeling" },
+        targetLow = { "execute", "low health", "target hp" },
+        playerLow = { "low health", "hp", "danger", "my health" },
+        powerLow = { "oom", "low mana", "low rage", "low energy", "resource" },
+        short = { "oom", "out of mana", "not enough", "no mana", "no rage", "no energy" },
+        inCombat = { "fighting", "fight", "aggro" },
+        noCombat = { "resting", "idle", "no fight" },
+        inGroup = { "party", "raid", "grouped" },
+        inInstance = { "dungeon", "raid", "instance", "battleground", "arena", "pvp" },
+        weaponBuffMissing = { "imbue", "weapon enchant", "poison", "oil" },
+    },
+    form = { "form", "stance", "shapeshift", "stealth" },
+    action = {
+        show = { "visible", "unhide", "appear" },
+        fade = { "dim", "transparent", "see-through", "alpha" },
+        hide = { "invisible", "remove", "disappear" },
+        glow = { "highlight", "proc glow", "shine", "light up" },
+        gray = { "desaturate", "dim", "black and white" },
+        color = { "keep color", "no gray", "full color" },
+        sound = { "audio", "alert", "ping", "noise" },
+        nosweep = { "swipe", "no spiral", "clock" },
+        nogcd = { "gcd", "swipe", "global" },
+        tint = { "swipe color", "sweep tint" },
+        flash = { "blink", "flicker" },
+        numbers = { "countdown", "text color", "timer" },
+        sparkle = { "shimmer", "twinkle", "stars" },
+        screen = { "edge", "vignette", "screen glow" },
+        pulse = { "throb", "beat", "bounce", "grow" },
+        border = { "outline", "frame", "edge color" },
+        halo = { "backlight", "aura", "ring" },
+        text = { "label", "message", "note", "type" },
+        swap = { "change icon", "replace icon", "picture" },
+        flare = { "proc alert", "big effect", "around character" },
+        fill = { "bar", "progress", "timer bar", "power bar" },
+        blue = { "mana", "oom", "no mana" },
+    },
+}
+
+local function isForm(key) return type(key) == "string" and key:find("^form%u") ~= nil end
+
+-- A condition's moment, a moment itself.
+local function momentOf(word, key)
+    if word == "condition" then
+        local c = Conditions.Get(key)
+        return c and c.moment or key
+    end
+    return key
+end
+
+-- The group key a choice is in, or nil. word is "moment", "condition" or "action".
+function Grammar.GroupOf(word, key)
+    local groups = Grammar.GROUPS[word == "action" and "action" or "moment"]
+    key = momentOf(word, key)
+    for _, g in ipairs(groups) do
+        if indexOf(g.keys, key) then return g.key end
+        for _, pat in ipairs(g.match or {}) do
+            if type(key) == "string" and key:find(pat) then return g.key end
+        end
+    end
+    return nil
+end
+
+local function capital(w) return w:sub(1, 1):upper() .. w:sub(2) end
+
+-- A choice's name in the panel: a moment's or condition's panel words, else its
+-- sentence start; an action's words at moment, capitalized. n and kind as in
+-- MomentWords.
+function Grammar.PanelName(word, key, n, kind, moment)
+    if word == "action" then return capital(Grammar.ActionWords(moment, key)) end
+    local m = momentOf(word, key)
+    local phrase = WORDING.panel[m]
+    if phrase then return capital(forKind(fill(phrase, n, kind), kind)) end
+    if isForm(m) then
+        local c = Conditions.Get(key) or Conditions.Get(m)
+        return capital(Grammar.ClauseWords(c and c.key or m, n, kind))
+    end
+    return capital((Grammar.MomentWords(m, n, kind)))
+end
+
+-- A choice's hidden search words.
+function Grammar.FindWords(word, key)
+    if word == "action" then return Grammar.FIND.action[key] or {} end
+    local m = momentOf(word, key)
+    if isForm(m) then return Grammar.FIND.form end
+    return Grammar.FIND.moment[m] or {}
+end
+
+-- The keys a search finds, in keys' order: those whose panel name or hidden words
+-- hold the query, any case. An empty query finds them all.
+function Grammar.Find(word, query, keys, kind, moment)
+    local q = type(query) == "string" and query:lower():match("^%s*(.-)%s*$") or ""
+    local out = {}
+    for _, k in ipairs(type(keys) == "table" and keys or {}) do
+        local hit = q == "" or Grammar.PanelName(word, k, nil, kind, moment):lower():find(q, 1, true) ~= nil
+        for _, w in ipairs(hit and {} or Grammar.FindWords(word, k)) do
+            hit = hit or w:lower():find(q, 1, true) ~= nil
+        end
+        if hit then out[#out + 1] = k end
+    end
+    return out
+end
+
+-- keys in their panel groups: { { key, heading, keys } } in group order, a group
+-- with none of them left out. A key in no group is left out too.
+function Grammar.PanelGroups(word, keys)
+    local list = Grammar.GROUPS[word == "action" and "action" or "moment"]
+    local by = {}
+    for _, k in ipairs(type(keys) == "table" and keys or {}) do
+        local g = Grammar.GroupOf(word, k)
+        if g then
+            by[g] = by[g] or {}
+            by[g][#by[g] + 1] = k
+        end
+    end
+    local out = {}
+    for _, g in ipairs(list) do
+        if by[g.key] then out[#out + 1] = { key = g.key, heading = WORDING.groups[g.key], keys = by[g.key] } end
+    end
+    return out
+end
+
 -- Why conditions a and b can never both be true, as words: their own reason, or
 -- the layer clash; nil when they can.
 function Grammar.NeverWords(a, b, kind)
@@ -2207,41 +2397,23 @@ Grammar.StyleName = styleName
 local function actionWords(line, kind)
     local a = line.action
     if a == nil then return WORDING.chooseWhat end
-    if a == "glow" and line.style ~= nil then
-        local out = WORDING.actions.glow .. " " .. WORDING.lineStyle:format(styleName(line.style))
-        if line.value then out = out .. " in " .. WORDING.picked end
-        return out
-    end
     if a == "fade" and type(line.value) == "number" then
         return string.format("%s (%s visible)", WORDING.actions.fade, percent(line.value))
     end
-    if (a == "glow" or a == "tint") and line.value then return WORDING.actions[a] .. " in " .. WORDING.picked end
+    if a == "tint" and line.value then return WORDING.actions[a] .. " in " .. WORDING.picked end
     local valued = Grammar.ValueKind(line.moment, a)
-    if valued == "color" and line.value then return Grammar.ActionWords(line.moment, a) .. " in " .. WORDING.picked end
-    if valued == "text" and type(line.value) == "string" then return WORDING.textShown:format(line.value) end
+    if valued == "color" and line.value and a ~= "glow" then
+        return Grammar.ActionWords(line.moment, a) .. " in " .. WORDING.picked
+    end
     if valued == "icon" and line.value ~= nil then return Grammar.ActionWords(line.moment, a) .. " for " .. WORDING.iconPicked end
     if valued == "flash" then
-        local color, again = Grammar.FlashPicks(line.value)
         local out = Grammar.ActionWords(line.moment, a)
-        if again then out = out .. " " .. WORDING.flashRepeats.again end
-        if color then out = out .. " in " .. WORDING.picked end
+        if Grammar.FlashPicks(line.value) then out = out .. " in " .. WORDING.picked end
         return out
     end
     if valued == "fill" then
-        local source, shape, dir, color = Grammar.FillPicks(line.value, kind, line)
-        local out = string.format("%s %s (%s, %s)", Grammar.ActionWords(line.moment, a),
-            Grammar.FillSourceWords(source, kind), WORDING.fillShapes[shape] or shape, WORDING.fillDirs[dir] or dir)
-        if color == "shift" then
-            out = out .. " in " .. WORDING.fillShift
-        elseif color then
-            out = out .. " in " .. WORDING.picked
-        end
-        return out
-    end
-    if valued == "flare" then
-        local d, anim, sound = Grammar.FlarePicks(line.value)
-        return string.format("%s (%s, %s, %s)", Grammar.ActionWords(line.moment, a), WORDING.flareDesigns[d] or d,
-            WORDING.flareAnims[anim] or anim, sound and soundName(sound) or WORDING.flareSound)
+        local source = Grammar.FillPicks(line.value, kind, line)
+        return Grammar.ActionWords(line.moment, a) .. " " .. Grammar.FillSourceWords(source, kind)
     end
     if a == "numbers" then
         local out = WORDING.actions.numbers
@@ -2249,8 +2421,67 @@ local function actionWords(line, kind)
         if line.at then out = out .. " " .. WORDING.lastSeconds .. " " .. Grammar.Seconds(line.at) end
         return out
     end
-    if a == "sound" then return string.format("play \"%s\"", soundName(line.value)) end
     return Grammar.ActionWords(line.moment, a)
+end
+
+-- One Options pick: its key (the drawer's word kind), label, value words, the
+-- action it belongs to, and a picked color's rgb.
+local function option(out, key, value, action, rgb)
+    out[#out + 1] = { key = key, label = WORDING.options[key], value = value, action = action, rgb = rgb }
+end
+
+local function colorOption(out, color, action, shift)
+    if color == nil then
+        option(out, "color", WORDING.optionColors.accent, action)
+    elseif shift then
+        option(out, "color", WORDING.optionColors.shift, action)
+    else
+        option(out, "color", WORDING.optionColors.pick, action, color)
+    end
+end
+
+-- A line's Options row: how its action looks or sounds, each pick
+-- { key, label, value, action, rgb } in reading order. A glow's style and color, a
+-- fill's way and color, a flash's repeat, a flare's design, moves and sound, a
+-- sound, a text's words. Other actions have none.
+function Grammar.Options(line, kind)
+    local out = {}
+    if type(line) ~= "table" or line.action == nil or line.moment == nil then return out end
+    local a = line.action
+    local valued = Grammar.ValueKind(line.moment, a)
+    if a == "glow" then
+        if not Grammar.RingOnly(kind, line.moment) then
+            option(out, "style", line.style ~= nil and styleName(line.style) or WORDING.pieceStyle, a)
+        end
+        colorOption(out, isRGB(line.value) and line.value or nil, a)
+    elseif valued == "fill" then
+        local L = ns.Looks
+        local _, _, dir, color = Grammar.FillPicks(line.value, kind, line)
+        option(out, "fillDir", WORDING.fillDirs[dir] or tostring(dir), a)
+        colorOption(out, color, a, color == (L and L.FILL_SHIFT or "shift"))
+    elseif valued == "flash" then
+        local _, again = Grammar.FlashPicks(line.value)
+        option(out, "flashRepeat", again and WORDING.flashRepeats.again or WORDING.flashRepeats.once, a)
+    elseif valued == "flare" then
+        local d, anim, sound = Grammar.FlarePicks(line.value)
+        option(out, "design", WORDING.flareDesigns[d] or tostring(d), a)
+        option(out, "anim", WORDING.flareAnims[anim] or tostring(anim), a)
+        option(out, "flareSound", sound and soundName(sound) or WORDING.flareSound, a)
+    elseif valued == "text" then
+        option(out, "text", type(line.value) == "string" and line.value or WORDING.chooseText, a)
+    elseif a == "sound" then
+        option(out, "sound", soundName(line.value), a)
+    end
+    return out
+end
+
+-- The Options row of a line of several actions: each action's picks in turn.
+function Grammar.RowOptions(lines, kind)
+    local out = {}
+    for _, l in ipairs(type(lines) == "table" and lines or {}) do
+        for _, o in ipairs(Grammar.Options(l, kind)) do out[#out + 1] = o end
+    end
+    return out
 end
 
 -- The fall-off lead as words: "(5 seconds before)".
@@ -2277,14 +2508,20 @@ end
 Grammar.ListWords = listOf
 
 -- The line as one sentence, in US English, in a piece's own words when kind is given.
+-- How it looks or sounds is its Options row (Grammar.Options), never the sentence.
 function Grammar.Describe(line, kind)
     if type(line) ~= "table" then return "" end
     local phrase, joint = momentPart(line, kind)
     return phrase .. joint .. actionWords(line, kind) .. "."
 end
 
+-- The line as its sentence and its Options row.
+function Grammar.Split(line, kind)
+    return Grammar.Describe(line, kind), Grammar.Options(line, kind)
+end
+
 -- ---------------------------------------------------------------------
--- Several actions on one line: "When I can't cast it, pulse it and glow."
+-- Several actions on one line: "When not ready, pulse and glow."
 -- ---------------------------------------------------------------------
 
 -- A line with several actions is the lines that share its moment, number and
@@ -2362,7 +2599,7 @@ function Grammar.Rows(lines, kind)
     return rows
 end
 
--- The line of several actions as one sentence: "When it's ready, glow and pulse it."
+-- The line of several actions as one sentence: "When ready, glow and pulse."
 function Grammar.DescribeRow(lines, kind)
     if type(lines) ~= "table" or #lines == 0 then return "" end
     local phrase, joint = momentPart(lines[1], kind)

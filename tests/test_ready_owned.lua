@@ -3,7 +3,7 @@ local CW = require("cdmworld")
 local W = require("classworld")
 
 -- EZ-CDM takes over a piece's ready glow and ready sound (docs/tasks/w1-ready-owned.md):
---   1 "When it's ready, glow" with an "and" clause is EZ-CDM's line: offCooldown (a
+--   1 "When ready, glow" with an "and" clause is EZ-CDM's line: offCooldown (a
 --     real cooldown) or totemDown (a totem showing its time) with the clauses. A
 --     plain line stays Daylight UI's readyGlow, as before
 --   2 while a piece has such a line, Daylight UI's ready glow (sound) is off for that
@@ -93,12 +93,12 @@ end
 -- 1. The line
 -- ---------------------------------------------------------------------
 
-T.test("line: the owner's sentence, When it's ready and I'm in combat, glow", function()
+T.test("line: the owner's sentence, When ready and in combat, glow", function()
     local w, key = place(EARTH_SHOCK)
     local G = w.ns.Grammar
     local kind = G.Kind(key)
     T.truthy(kind.cooldownReady)
-    T.eq(G.Describe(GLOW_FIGHT, kind), "When it's ready and I'm in combat, glow.")
+    T.eq(G.Describe(GLOW_FIGHT, kind), "When ready and in combat, glow.")
     T.truthy(G.TakesClauses(GLOW, kind), "a plain ready glow takes an and")
     local opts = G.Clauses(kind, GLOW, { drawer = true, more = true })
     local has = false
@@ -125,7 +125,8 @@ T.test("line: the sound, the colour and the style go with it, and it reads back 
     local glow = line("ready", "glow", { value = { 1, 0, 0 }, style = style, clauses = COMBAT })
     local sound = line("ready", "sound", { value = SOUND, clauses = COMBAT })
     local said = w.ns.Bridge.SoundChoices()[SOUND]
-    T.eq(G.Describe(sound, kind), "When it's ready and I'm in combat, play \"" .. tostring(said) .. "\".")
+    T.eq(G.Describe(sound, kind), "When ready and in combat, play a sound.")
+    T.eq(G.Options(sound, kind)[1].value, said, "the sound's name, in the Options row")
     local fields, problems = G.Compile({ lines = { glow, sound } }, kind)
     T.eq(#problems, 0, problems[1] and problems[1].code)
     T.deq(fields["ez:offCooldown:glow"], { value = { 1, 0, 0 }, style = style, clauses = { { cond = "inCombat" } } })
@@ -145,7 +146,7 @@ T.test("line: a totem's When my totem is down takes it too", function()
     local G = w.ns.Grammar
     local kind = G.Kind(key)
     T.truthy(kind.totemTime)
-    T.eq(G.Describe(GLOW_FIGHT, kind), "When my totem is down and I'm in combat, glow.")
+    T.eq(G.Describe(GLOW_FIGHT, kind), "When my totem is down and in combat, glow.")
     local fields, problems = G.Compile({ lines = { GLOW_FIGHT } }, kind)
     T.eq(#problems, 0, problems[1] and problems[1].code)
     T.deq(fields["ez:totemDown:glow"], { clauses = { { cond = "inCombat" } } })
@@ -270,7 +271,7 @@ end)
 -- 3. What shows
 -- ---------------------------------------------------------------------
 
-T.test("shows: When it's ready and I'm in combat, glow lights only in a fight, and only EZ-CDM's", function()
+T.test("shows: When ready and in combat, glow lights only in a fight, and only EZ-CDM's", function()
     local w, key = place(EARTH_SHOCK)
     write(w, key, { GLOW_FIGHT })
     local sid = w.ns.Bridge.SpellOf(key)
@@ -386,7 +387,7 @@ T.test("drawer: the ready glow line offers and, and reads naturally with no note
         if b:IsShown() and type(b.said) == "string" then said[#said + 1] = b.said end
     end
     local all = table.concat(said, " | ")
-    T.truthy(all:find("When it's ready and I'm in combat, glow", 1, true), all)
+    T.truthy(all:find("When ready and in combat, glow", 1, true), all)
     T.falsy(all:find("Daylight", 1, true), "no note about who draws it: " .. all)
     noErrors()
 end)

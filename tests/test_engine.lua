@@ -150,7 +150,7 @@ T.test("engine grammar: an and-clause line compiles, reads back and says both pa
     local G = ns.Grammar
     local kind = G.Kind(key)
     local l = line("boss", "gray", { clauses = { { cond = "near" } } })
-    T.eq(G.Describe(l), "When my target is a boss and my target is near, turn it gray.")
+    T.eq(G.Describe(l), "When my target is a boss and my target is near, turn gray.")
     local fields, problems = G.Compile({ lines = { l } }, kind)
     T.eq(#problems, 0, codes(problems))
     T.deq(fields[ns.Conditions.Field("boss", "gray")], { clauses = { { cond = "near" } } })
@@ -164,8 +164,8 @@ T.test("engine grammar: a typed number reads in the sentence, keeps its range, a
     local G = ns.Grammar
     local kind = G.Kind(key)
     local l = line("low", "gray", { n = 35 })
-    T.eq(G.Describe(l), "When my target is below 35% health, turn it gray.")
-    T.eq(G.Describe(line("low", "gray")), "When my target is below 20% health, turn it gray.", "the default")
+    T.eq(G.Describe(l), "When my target is below 35% health, turn gray.")
+    T.eq(G.Describe(line("low", "gray")), "When my target is below 20% health, turn gray.", "the default")
     T.eq(G.MomentWords("low"), "When my target is below N% health", "a chip names the number N")
     local fields = G.Compile({ lines = { l } }, kind)
     T.deq(fields[ns.Conditions.Field("low", "gray")], { n = 35 })
@@ -472,7 +472,7 @@ T.test("engine drawer: the and … chip adds a clause; a clause word changes or 
         "the parts the line can take, and more… for the advanced one")
     strip(Drawer).chip.near:Click()
     T.deq(ns.Conditions.Rule(key), { boss = { gray = { clauses = { { cond = "near" } } } } }, "written at once")
-    T.eq(sentences(Drawer)[1].said, "When my target is a boss and my target is near, turn it gray.")
+    T.eq(sentences(Drawer)[1].said, "When my target is a boss and my target is near, turn gray.")
     wordOf(Drawer, 1, "clause"):Click()
     local s = strip(Drawer)
     T.truthy(s.chip.low and s.chip[Drawer.DROP], "other parts and remove")
@@ -489,7 +489,7 @@ T.test("engine drawer: a number word opens Daylight UI's number box; out of rang
     local DUI, ns, AB, key = world()
     write(ns, AB, key, { line("low", "gray") })
     local Drawer = editor(ns, AB, key)
-    T.eq(sentences(Drawer)[1].said, "When my target is below 20% health, turn it gray.")
+    T.eq(sentences(Drawer)[1].said, "When my target is below 20% health, turn gray.")
     local made, numeric = 0, false
     local keep = DUI.API.Input
     DUI.API.Input = function(parent, opts, ...)
@@ -513,7 +513,7 @@ T.test("engine drawer: a number word opens Daylight UI's number box; out of rang
     s = strip(Drawer)
     s.box:SetFocus(); s.box:SetText("35"); s.box:ClearFocus()
     T.deq(ns.Conditions.Rule(key), { low = { gray = { n = 35 } } }, "written")
-    T.eq(sentences(Drawer)[1].said, "When my target is below 35% health, turn it gray.")
+    T.eq(sentences(Drawer)[1].said, "When my target is below 35% health, turn gray.")
     noErrors()
 end)
 
@@ -524,7 +524,7 @@ T.test("engine drawer: picking a condition as the moment takes its number's defa
     wordOf(Drawer, 1, "moment"):Click()
     strip(Drawer).chip.low:Click()
     T.deq(ns.Conditions.Rule(key), { low = { gray = true } }, "a client moment keeps no clause")
-    T.eq(sentences(Drawer)[1].said, "When my target is below 20% health, turn it gray.")
+    T.eq(sentences(Drawer)[1].said, "When my target is below 20% health, turn gray.")
     noErrors()
 end)
 

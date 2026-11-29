@@ -2,7 +2,7 @@ local stub = require("stub")   -- T (test helpers) is a global set by tests/run.
 local CW = require("cdmworld")
 local W = require("classworld")
 
--- Earth Shock's "When I can't cast it, flash it" through a real cast and cooldown
+-- Earth Shock's "When not ready, flash" through a real cast and cooldown
 -- (docs/tasks/r130-looks.md, Notes): once flashes as the cooldown starts, again and
 -- again flashes then too and every half Twinkle lap while it cools, in a fight too,
 -- and both stop at ready. The owner's in-game check lines (Notes) run here as written.

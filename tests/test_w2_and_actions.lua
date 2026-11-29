@@ -3,7 +3,7 @@ local CW = require("cdmworld")
 local W = require("classworld")
 
 -- Several actions on one line (wave 2, docs/tasks/w2-and-actions.md): "When I can't
--- cast it, pulse it and glow." A line of several actions is the lines that share its
+-- cast it, pulse and glow." A line of several actions is the lines that share its
 -- moment, number and clauses, one per action, each with its own picks:
 --   1 they save and compile as lines of one action each, so saves from before load
 --     as they were and read back as one sentence (Grammar.Rows, DescribeRow)
@@ -139,10 +139,11 @@ T.test("rows: lines sharing a moment, number and clauses read as one sentence, w
     local said = ns.Bridge.SoundChoices()["dui:quest"]
     T.deq(G.Rows({ pulse, breathe }, kind), { { 2, 1 } }, "one row, glow first in reading order")
     T.eq(G.DescribeRow({ breathe, pulse }, kind),
-        "When I can't cast it, glow with a " .. G.StyleName("breathe") .. " and pulse it.")
+        "When not ready, glow and pulse.")
     T.deq(G.Rows({ sound, pulse, breathe }, kind), { { 3, 2, 1 } }, "a sound reads last")
-    T.eq(G.DescribeRow({ breathe, pulse, sound }, kind), "When I can't cast it, glow with a "
-        .. G.StyleName("breathe") .. ", pulse it, and play \"" .. tostring(said) .. "\".")
+    T.eq(G.DescribeRow({ breathe, pulse, sound }, kind), "When not ready, glow, pulse, and play a sound.")
+    local o = G.RowOptions({ breathe, pulse, sound }, kind)
+    T.eq(o[1].value .. " " .. o[#o].value, G.StyleName("breathe") .. " " .. tostring(said), "the how, in the Options row")
     -- What keeps lines apart: another moment, number or clause, a blank action.
     local combat = L("blocked", "flash", { clauses = { { cond = "inCombat" } } })
     T.deq(G.Rows({ pulse, combat, breathe }, kind), { { 3, 1 }, { 2 } }, "a clause makes its own line")
@@ -216,23 +217,23 @@ T.test("refusals: never two that set the same thing, never gray with the icon sw
     local W_ = G.WORDING
     local keys, refused = G.LineActions(kind, { L("cooldown", "fade") }, {})
     T.falsy(has(keys, "hide"))
-    T.eq(refusedOf(refused, "hide"), W_.neverAction:format("make it see-through", "hide it"))
-    T.eq(refusedOf(refused, "show"), W_.neverAction:format("make it see-through", "show it"))
+    T.eq(refusedOf(refused, "hide"), W_.neverAction:format("fade", "hide"))
+    T.eq(refusedOf(refused, "show"), W_.neverAction:format("fade", "show"))
     T.truthy(has(keys, "gray"), "gray sets another field")
     -- Hidden, the piece shows nothing drawn on it; a sound still plays.
     keys, refused = G.LineActions(kind, { L("blocked", "pulse") }, {})
     T.truthy(has(keys, "sound") and has(keys, "screen"), "off the piece: still fine")
     keys, refused = G.LineActions(kind, { L("cooldown", "hide") }, {})
-    T.eq(refusedOf(refused, "gray"), W_.neverAction:format("hide it", "turn it gray"))
-    T.eq(refusedOf(refused, "nosweep"), W_.neverAction:format("hide it", "hide the sweep"))
+    T.eq(refusedOf(refused, "gray"), W_.neverAction:format("hide", "turn gray"))
+    T.eq(refusedOf(refused, "nosweep"), W_.neverAction:format("hide", "hide the sweep"))
     -- One hides the other: no global cooldown sweep with no sweep at all.
     keys, refused = G.LineActions(kind, { L("cooldown", "nosweep") }, {})
     T.eq(refusedOf(refused, "nogcd"), W_.neverAction:format("hide the sweep", "hide the global cooldown sweep"))
     keys, refused = G.LineActions(kind, { L("cooldown", "gray") }, {})
-    T.eq(refusedOf(refused, "color"), W_.neverAction:format("turn it gray", "keep its color"))
+    T.eq(refusedOf(refused, "color"), W_.neverAction:format("turn gray", "keep its color"))
     keys, refused = G.LineActions(kind, { L("blocked", "gray") }, {})
     T.falsy(has(keys, "swap"))
-    T.eq(refusedOf(refused, "swap"), W_.neverAction:format("turn it gray", "swap its icon"))
+    T.eq(refusedOf(refused, "swap"), W_.neverAction:format("turn gray", "swap the icon"))
     T.falsy(has(keys, "gray"), "an action already on the line isn't offered again")
     T.truthy(has(keys, "glow") and has(keys, "pulse") and has(keys, "flash") and has(keys, "sound"))
     -- Another line at this moment does it already.
@@ -269,7 +270,7 @@ T.test("refusals: a line with and-parts takes only actions that can; a client pa
     local row = { L("blocked", "pulse"), L("blocked", "flash") }
     local conds, why = G.RowClauses(kind, row, { drawer = true, more = true })
     T.falsy(has(conds, "targetLow"))
-    T.eq(refusedOf(why, "targetLow"), W_.neverOther:format("flash it"))
+    T.eq(refusedOf(why, "targetLow"), W_.neverOther:format("flash"))
     T.truthy(has(conds, "inCombat"), "a plain part fits both")
     conds = G.RowClauses(kind, { L("blocked", "pulse"), L("blocked", "border") }, { drawer = true, more = true })
     T.truthy(has(conds, "targetLow"), "two held looks take it")
@@ -287,7 +288,7 @@ T.test("refusals: Daylight UI's show, fade and hide can't join a line with and-p
         T.falsy(has(keys, a), a)
         T.eq(refusedOf(refused, a), G.WORDING.neverClauses, a)
     end
-    T.eq(refusedOf(refused, "hide"), G.WORDING.neverAction:format("glow", "hide it"), "hidden, it shows no glow")
+    T.eq(refusedOf(refused, "hide"), G.WORDING.neverAction:format("glow", "hide"), "hidden, it shows no glow")
     T.truthy(has(keys, "pulse") and has(keys, "sound"), "EZ-CDM's looks and the owned sound take them")
     -- With show on the line, no "and" part at all.
     T.falsy(G.RowTakesClauses({ L("ready", "show"), L("ready", "glow") }, kind))
@@ -368,7 +369,7 @@ end)
 -- 4. Daylight UI's own actions on one line with EZ-CDM's
 -- ---------------------------------------------------------------------
 
-T.test("owned: When it's ready, glow and pulse it: Daylight UI's glow, EZ-CDM's pulse", function()
+T.test("owned: When ready, glow and pulse: Daylight UI's glow, EZ-CDM's pulse", function()
     local w, key = placed("SHAMAN", EARTH_SHOCK)
     write(w, key, { L("ready", "glow"), L("ready", "pulse") })
     local piece = w.AB.CdmData.Get(1).pieces[key]
@@ -384,7 +385,7 @@ T.test("owned: When it's ready, glow and pulse it: Daylight UI's glow, EZ-CDM's 
     noErrors()
 end)
 
-T.test("owned: with and I'm in combat, both are EZ-CDM's and there is one glow, never two", function()
+T.test("owned: with and in combat, both are EZ-CDM's and there is one glow, never two", function()
     local w, key = placed("SHAMAN", EARTH_SHOCK)
     local fight = { { cond = "inCombat" } }
     write(w, key, { L("ready", "glow", { clauses = fight }), L("ready", "pulse", { clauses = fight }) })
@@ -406,7 +407,7 @@ T.test("owned: with and I'm in combat, both are EZ-CDM's and there is one glow, 
     noErrors()
 end)
 
-T.test("owned: When I can't cast it, turn it gray and glow: one gray, EZ-CDM's", function()
+T.test("owned: When not ready, turn gray and glow: one gray, EZ-CDM's", function()
     local w, key = placed("SHAMAN", EARTH_SHOCK)
     write(w, key, { L("blocked", "gray"), L("blocked", "glow") })
     T.eq(w.AB.CdmData.Get(1).pieces[key].desat, "color", "Daylight UI's Gray out stays colored")
@@ -490,12 +491,12 @@ T.test("drawer: and … after the last action adds one; the strip says why for t
     s.chip.gray:Click()
     T.deq(ns.Conditions.Rule(key), { cantCast = { glow = true, gray = true } }, "written at once")
     T.eq(#sentences(Drawer), 1, "still one line")
-    T.eq(sentences(Drawer)[1].said, "When I can't cast it, glow with the spell's style in the accent color and turn it gray.")
+    T.eq(sentences(Drawer)[1].said, "When not ready, glow with the spell's style in the accent color and turn gray.")
     -- The strip stays open on the chip, now refusing the swap beside the gray.
     s = strip(Drawer)
     T.eq(s.heading, "Choose what else happens:", "the strip stays open for the next pick")
     T.truthy(s.never.swap, "the swap is refused")
-    T.truthy(s.never.swap:find("turn it gray and swap its icon at once", 1, true), s.never.swap)
+    T.truthy(s.never.swap:find("turn gray and swap the icon at once", 1, true), s.never.swap)
     noErrors()
 end)
 
@@ -506,8 +507,9 @@ T.test("drawer: three actions read naturally, fit the drawer's width, and take n
     local G = ns.Grammar
     local b = sentences(Drawer)[1]
     T.eq(#sentences(Drawer), 1)
-    local flare = ns.Grammar.Describe(L("blocked", "flare")):match(", (.-)%.$")
-    T.eq(b.said, "When I can't cast it, glow with the spell's style in gold, " .. flare .. ", and pulse it in gold.",
+    -- The drawer still shows a flare's Options picks inline.
+    local flare = ns.Grammar.Describe(L("blocked", "flare")):match(", (.-)%.$") .. " (Sunrise, Pulse, Proc Alerts' sound)"
+    T.eq(b.said, "When not ready, glow with the spell's style in gold, " .. flare .. ", and pulse in gold.",
         "the action words' order: one-shot looks before held ones")
     T.isnil(wordOf(Drawer, 1, "also"), "three is the most: no and … chip")
     T.eq(#wordsOf(Drawer, 1, "action"), 3, "each action its own word")
@@ -528,10 +530,10 @@ T.test("drawer: right-click clears one action; the line's other words go to ever
     local _, ns, AB, key = world({ L("blocked", "glow"), L("blocked", "pulse"), L("blocked", "flash") })
     local Drawer = editor(ns, AB, key)
     local acts = wordsOf(Drawer, 1, "action")
-    T.eq(stub.Text(acts[3].text), "pulse it")
+    T.eq(stub.Text(acts[3].text), "pulse")
     acts[3]:Click("RightButton")
     T.deq(ns.Conditions.Rule(key), { cantCast = { glow = true, flash = true } }, "the pulse alone goes")
-    T.eq(sentences(Drawer)[1].said, "When I can't cast it, glow with the spell's style in the accent color and flash it once in the accent color.")
+    T.eq(sentences(Drawer)[1].said, "When not ready, glow with the spell's style in the accent color and flash once in the accent color.")
     -- A clause goes on every action.
     ns.Settings.Set("more", true)
     wordOf(Drawer, 1, "and"):Click()
@@ -539,7 +541,7 @@ T.test("drawer: right-click clears one action; the line's other words go to ever
     local fight = { { cond = "inCombat" } }
     T.deq(ns.Conditions.Rule(key), { cantCast = { glow = { clauses = fight }, flash = { clauses = fight } } })
     T.eq(sentences(Drawer)[1].said,
-        "When I can't cast it and I'm in combat, glow with the spell's style in the accent color and flash it once in the accent color.")
+        "When not ready and in combat, glow with the spell's style in the accent color and flash once in the accent color.")
     -- A new moment takes every action that fits it.
     wordOf(Drawer, 1, "moment"):Click()
     strip(Drawer).chip.unusable:Click()
@@ -557,12 +559,12 @@ T.test("drawer: words or an icon picked after and … wait with their blank open
     strip(Drawer).chip.text:Click()
     T.deq(ns.Conditions.Rule(key), { cantCast = { glow = true } }, "nothing new written yet; the glow stays")
     T.eq(#sentences(Drawer), 1, "the waiting action reads on its line")
-    T.truthy(sentences(Drawer)[1].said:find("and show words on it type…", 1, true), sentences(Drawer)[1].said)
+    T.truthy(sentences(Drawer)[1].said:find("and show words type…", 1, true), sentences(Drawer)[1].said)
     local s = strip(Drawer)
     T.truthy(s.box, "the words' box opens at once")
     s.box:SetFocus(); s.box:SetText("Go!"); s.box:ClearFocus()
     T.deq(ns.Conditions.Rule(key), { cantCast = { glow = true, text = { value = "Go!" } } })
-    T.eq(sentences(Drawer)[1].said, "When I can't cast it, glow with the spell's style in the accent color and show words on it \"Go!\".")
+    T.eq(sentences(Drawer)[1].said, "When not ready, glow with the spell's style in the accent color and show words \"Go!\".")
     noErrors()
 end)
 
@@ -578,7 +580,7 @@ T.test("repro: a report's line of several actions prints as one sentence, each a
     T.eq(#missed, 0, "every piece placed")
     local key = R.Keys(w, report)[1]
     local about = table.concat(R.Describe(w, report, key), "\n")
-    T.truthy(about:find("When I can't cast it, glow, pulse it in the color you picked, and play", 1, true), about)
+    T.truthy(about:find("When not ready, glow, pulse in the color you picked, and play", 1, true), about)
     T.truthy(about:find("+ {action=pulse,moment=blocked", 1, true), about)
     noErrors()
 end)

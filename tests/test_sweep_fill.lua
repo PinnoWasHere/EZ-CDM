@@ -3,12 +3,12 @@ local SW = require("sweep_lib")
 local W = require("classworld")
 
 -- The fill sweep (docs/tasks/w2-fill.md): every class's tray as icons. On each piece,
--- each of Always, "While it's cooling down" and "While it's active" that takes the fill
+-- each of Always, "While on cooldown" and "While active" that takes the fill
 -- gets one line per source the drawer offers there, the shapes (and the retired ones
 -- a 1.2.0 save may name, each drawn as the thin bar) and directions taken in turn. Every line then reads on, and each fill must draw with no error: lit, on
 -- show, and its bar set by the game (a percent, or a duration, or the no-time value).
 -- Offers must fit: my power only where the cast costs a bar the class has as a
--- percent, time left only where a clock runs for the line's icon, never on a proc,
+-- percent, remaining time only where a clock runs for the line's icon, never on a proc,
 -- and no fill where neither fits.
 
 local CLASSES = { "DRUID", "HUNTER", "MAGE", "PALADIN", "PRIEST", "ROGUE", "SHAMAN", "WARLOCK", "WARRIOR" }
@@ -63,7 +63,7 @@ local function check(DUI, ns, p, class, bad, n)
             if #keys == 0 then say(m .. ": the fill offered with nothing to fill with") end
             for _, src in ipairs(keys) do
                 if src == "power" and not kind.lowPower then say("my power on a spell that costs none of it") end
-                if src == "time" and kind.proc then say("time left on a proc") end
+                if src == "time" and kind.proc then say("remaining time on a proc") end
                 n = n + 1
                 lines[#lines + 1] = { moment = m, action = "fill", value = { source = src,
                     shape = shapes(L)[n % #shapes(L) + 1], dir = L.FILL_DIRS[math.floor(n / 2) % 2 + 1] } }
@@ -132,11 +132,11 @@ for _, class in ipairs(CLASSES) do
 end
 
 T.test("sweep fill: the sweep drew fills of every source", function()
-    print(string.format("fill sweep: %d pieces, %d lines (%d not on show); %d time left, %d power, "
-        .. "%d time left refusals", totals.pieces, totals.lines, totals.hidden, totals.time, totals.power,
+    print(string.format("fill sweep: %d pieces, %d lines (%d not on show); %d remaining time, %d power, "
+        .. "%d remaining time refusals", totals.pieces, totals.lines, totals.hidden, totals.time, totals.power,
         totals.refused))
     T.truthy(totals.pieces >= 300, "pieces: " .. totals.pieces)
-    T.truthy(totals.time >= 100, "time left: " .. totals.time)
+    T.truthy(totals.time >= 100, "remaining time: " .. totals.time)
     T.truthy(totals.power >= 100, "power: " .. totals.power)
-    T.truthy(totals.refused >= 10, "time left refusals: " .. totals.refused)
+    T.truthy(totals.refused >= 10, "remaining time refusals: " .. totals.refused)
 end)

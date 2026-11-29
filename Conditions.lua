@@ -1,7 +1,7 @@
 local addonName, ns = ...
 
 -- EZ-CDM's own conditions: things Daylight UI's card has no row for, each one line
--- in the grammar ("When I can't cast it, turn it gray"), drawn by an EZ-CDM effect
+-- in the grammar ("When not ready, turn gray"), drawn by an EZ-CDM effect
 -- on Daylight UI's API.Attach holder of the piece's frame, never inside the game's
 -- icon. Adding one is a Conditions.Register call, its words, and tests
 -- (docs/specs/conditions-waves.md).
@@ -1300,7 +1300,7 @@ Conditions.Register({
     detail = usableDetail,
     events = { game = USABLE_EVENTS.game, daylight = { "changed", "ready", "started" } },
     secrecy = "plain", layer = "cooldown", excludes = {},
-    words = { moment = "When I can't cast it", clause = "I can't cast it" },
+    words = { moment = "When not ready", clause = "not ready" },
     recipes = { { key = "canCast", action = "gray", after = "dimCooling" } },
 })
 
@@ -1317,8 +1317,8 @@ Conditions.Register({
     end,
     detail = usableDetail,
     events = USABLE_EVENTS, secrecy = "plain", layer = "cooldown", excludes = { "noMana" },
-    words = { moment = "When it's not usable", clause = "it's not usable",
-              never = { noMana = "not usable never counts %s" } },
+    words = { moment = "When it can't be used", clause = "it can't be used",
+              never = { noMana = "\"it can't be used\" never means low %s" } },
 })
 
 -- Only short of power (mana, rage, energy).
@@ -1333,7 +1333,7 @@ Conditions.Register({
     end,
     detail = usableDetail,
     events = USABLE_EVENTS, secrecy = "plain", layer = "cooldown", excludes = { "notUsable" }, priority = 1,
-    words = { moment = "When I don't have enough %s", clause = "I don't have enough %s" },
+    words = { moment = "When low %s", clause = "low %s" },
     recipes = { { key = "manaCheck", action = "blue", after = "canCast" } },
 })
 
@@ -1352,7 +1352,7 @@ Conditions.Register({
     end,
     events = { daylight = { "buffUp", "buffDown", "changed" } },
     secrecy = "plain", layer = "any", excludes = {},
-    words = { moment = "While its buff isn't active", clause = "its buff isn't active" },
+    words = { moment = "While its buff is off", clause = "its buff is off" },
 })
 
 -- ---------------------------------------------------------------------
@@ -1537,7 +1537,7 @@ Conditions.Register({
     end,
     events = { game = { "SPELL_UPDATE_COOLDOWN" }, daylight = { "ready", "started" } },
     secrecy = "plain", layer = "cooldown", excludes = {},
-    words = { moment = "When it's only on the global cooldown", clause = "it's only on the global cooldown" },
+    words = { moment = "During the global cooldown", clause = "on the global cooldown" },
 })
 
 -- Its real cooldown is over: no cooldown, or only the global one, as Daylight UI's
@@ -1560,7 +1560,7 @@ Conditions.Register({
     end,
     events = { game = { "SPELL_UPDATE_COOLDOWN" }, daylight = { "ready", "started" } },
     secrecy = "plain", layer = "cooldown", excludes = {},
-    words = { moment = "When it's off cooldown", clause = "it's off cooldown" },
+    words = { moment = "When off cooldown", clause = "off cooldown" },
 })
 
 -- Your class's forms, stances and stealth, from Daylight UI's own list
@@ -1635,7 +1635,7 @@ for _, class in ipairs(formClasses) do
                 return { form = now == "" and "none" or now, stealthed = logged(IsStealthed()) }
             end,
             events = { game = FORM_EVENTS }, secrecy = "plain", layer = "any", excludes = others,
-            words = { moment = "When I'm in " .. f.name, clause = "I'm in " .. f.name, never = never },
+            words = { moment = "While in " .. f.name, clause = "in " .. f.name, never = never },
         })
     end
 end
@@ -1771,7 +1771,7 @@ Conditions.Register({
     -- would also ask Daylight UI's buff state, which can't tell on an aura-and-cooldown
     -- holder (Lightning Shield).
     secrecy = "plain", layer = "any", excludes = {},
-    words = { moment = "When its charges are down to #", clause = "its charges are down to #" },
+    words = { moment = "When charges are down to #", clause = "charges are down to #" },
 })
 
 -- ---------------------------------------------------------------------
@@ -1927,7 +1927,7 @@ Conditions.Register({
     read = function() return InCombatLockdown() == true end,
     detail = function() return { inCombat = InCombatLockdown() == true } end,
     events = { game = COMBAT_EVENTS }, secrecy = "plain", layer = "any", excludes = { "noCombat" },
-    words = { moment = "When I'm in combat", clause = "I'm in combat",
+    words = { moment = "While in combat", clause = "in combat",
               never = { noCombat = "I'm in combat or out of it" } },
 })
 
@@ -1936,7 +1936,7 @@ Conditions.Register({
     read = function() return InCombatLockdown() ~= true end,
     detail = function() return { inCombat = InCombatLockdown() == true } end,
     events = { game = COMBAT_EVENTS }, secrecy = "plain", layer = "any", excludes = { "inCombat" },
-    words = { moment = "When I'm out of combat", clause = "I'm out of combat" },
+    words = { moment = "While out of combat", clause = "out of combat" },
 })
 
 Conditions.Register({
@@ -1949,7 +1949,7 @@ Conditions.Register({
     detail = function() return { group = logged(IsInGroup()) } end,
     events = { game = { "GROUP_ROSTER_UPDATE", "PLAYER_ENTERING_WORLD" } },
     secrecy = "plain", layer = "any", excludes = {},
-    words = { moment = "When I'm in a group", clause = "I'm in a group" },
+    words = { moment = "While in a group", clause = "in a group" },
 })
 
 -- Dungeons, raids, battlegrounds and arenas, as Daylight UI's Show in: Instances.
@@ -1964,7 +1964,7 @@ Conditions.Register({
     detail = function() return { instance = logged((select(2, IsInInstance()))) } end,
     events = { game = { "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA" } },
     secrecy = "plain", layer = "any", excludes = {},
-    words = { moment = "When I'm in an instance", clause = "I'm in an instance" },
+    words = { moment = "While in a dungeon or raid", clause = "in a dungeon or raid" },
 })
 
 -- ---------------------------------------------------------------------
@@ -2003,7 +2003,7 @@ Conditions.Register({
     end,
     events = { game = { "SPELL_UPDATE_COOLDOWN" }, daylight = { "ready", "started" } },
     secrecy = "plain", layer = "cooldown", excludes = { "offCooldown" },
-    words = { moment = "While it's on cooldown", clause = "it's on cooldown",
+    words = { moment = "While on cooldown", clause = "on cooldown",
               never = { offCooldown = "it's on cooldown or off it" } },
 })
 
@@ -2020,7 +2020,7 @@ Conditions.Register({
     events = { daylight = { "buffUp", "buffDown", "changed" } },
     secrecy = "plain", layer = "buff", excludes = { "noBuff" },
     words = { moment = "While its buff is up", clause = "its buff is up",
-              never = { noBuff = "its buff is active or not" } },
+              never = { noBuff = "its buff is up or off" } },
 })
 
 -- Daylight UI's own "While it's cooling down, turn it gray" (Gray out at Gray), drawn

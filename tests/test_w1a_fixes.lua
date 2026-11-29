@@ -200,7 +200,7 @@ T.test("w1a fixes: a weapon enchant takes glow when it wears off, lit until it's
     T.truthy(G.Fits(kind, "ends", "glow"), "glow when it wears off")
     T.eq(G.ActionWords("ends", "glow"), "glow until it's back")
     local fields = G.Compile({ lines = { { moment = "ends", action = "glow" } } }, kind)
-    T.eq(fields.missingGlow, true, "Daylight UI's glow while it's not active")
+    T.eq(fields.missingGlow, true, "Daylight UI's glow while not active")
     rule(w, key, "ends", "glow")
     T.eq(AB.CdmData.Get(1).pieces[key].missingGlow, true, "saved on the piece")
     w.Enchant({})
@@ -250,8 +250,8 @@ T.test("w1a fixes: charges left, offered on a charged buff the game never hides"
     T.truthy(c, "registered")
     T.eq(c.secrecy, "plain")
     T.eq(c.layer, "any", "it reads the aura up itself")
-    T.eq(G.MomentWords("chargesLeft", 1), "When its charges are down to 1")
-    T.eq(G.ClauseWords("chargesLeft", 2), "its charges are down to 2")
+    T.eq(G.MomentWords("chargesLeft", 1), "When charges are down to 1")
+    T.eq(G.ClauseWords("chargesLeft", 2), "charges are down to 2")
     -- The game says whether the aura is ever secret (C_Secrets.GetSpellAuraSecrecy).
     T.falsy(C.FitsKind("chargesLeft", G.Kind(key)), "not while the game may hide the aura in a fight")
     for _, id in ipairs(LS_RANKS) do stub.neverSecretAuras[id] = true end

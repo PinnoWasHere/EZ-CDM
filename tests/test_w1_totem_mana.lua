@@ -181,7 +181,7 @@ T.test("cost words: a free spell has no short words, no blue wash and no Mana ch
     local kind = G.Kind(key)
     T.eq(kind.cost, false)
     local m = moments(G, kind)
-    T.isnil(m.short, "no When I don't have enough rage")
+    T.isnil(m.short, "no When low rage")
     T.falsy(G.Fits(kind, "short", "blue"), "no blue wash")
     for _, r in ipairs(G.Recipes(kind)) do T.truthy(r ~= "manaCheck", "no Mana check") end
     T.falsy(w.ns.Conditions.FitsKind("noMana", kind), "no clause")
@@ -206,8 +206,8 @@ T.test("cost words: the short words name the spell's own power, whatever the pla
         local kind = G.Kind(key)
         local what = c[1] .. " " .. c[2]
         T.eq(kind.cost, true, what)
-        T.eq((G.MomentWords("short", nil, kind)), "When I don't have enough " .. c[3], what)
-        T.eq(G.ClauseWords("noMana", nil, kind), "I don't have enough " .. c[3], what)
+        T.eq((G.MomentWords("short", nil, kind)), "When low " .. c[3], what)
+        T.eq(G.ClauseWords("noMana", nil, kind), "low " .. c[3], what)
         -- The blue wash and Mana check need a piece that tells castable at all (Health
         -- Funnel shows as its channel's buff).
         local castable = kind.cooldown == true or kind.button == true

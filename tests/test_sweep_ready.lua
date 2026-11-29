@@ -4,18 +4,18 @@ local SW = require("sweep_lib")
 -- The ready sweep (docs/tasks/w1-ready-totemdown.md): every class's tray, and every class
 -- spell added by its id. Each piece's offers are checked against the client's own tables
 -- (AuraLinks.spells letter c, a real cooldown) and Daylight UI's totem answers:
---   real cooldown, no totem   "When it's ready" takes every EZ look (offCooldown merged);
+--   real cooldown, no totem   "When ready" takes every EZ look (offCooldown merged);
 --                             no chip of offCooldown's own
---   real cooldown, a totem    offCooldown is its own chip, "When it's off cooldown"
+--   real cooldown, a totem    offCooldown is its own chip, "When off cooldown"
 --   no real cooldown          offCooldown nowhere, as a moment or a clause
 --   a totem showing its time  "When my totem is down" takes every EZ look (totemDown merged)
 --   any other totem           totemDown is its own chip
 --   no totem                  totemDown nowhere
 -- And the ready glow and sound with an "and" clause (docs/tasks/w1-ready-owned.md): EZ-CDM's
--- line where "When it's ready" merges offCooldown or totemDown, written to that condition's
+-- line where "When ready" merges offCooldown or totemDown, written to that condition's
 -- field and read back as written; refused anywhere else.
--- And the fill (docs/tasks/w2-fill.md): "While it's cooling down" takes it where "When it's
--- ready" takes the looks (cooling or totemUp merged), "While it's active" where a recast
+-- And the fill (docs/tasks/w2-fill.md): "While on cooldown" takes it where "When it's
+-- ready" takes the looks (cooling or totemUp merged), "While active" where a recast
 -- moment shows Daylight UI clocks the buff (active merged), never on a debuff; cooling and
 -- active never get a chip of their own.
 
@@ -48,11 +48,11 @@ local function check(G, C, B, key, name, bad, totals)
     local function say(why) bad[#bad + 1] = tag .. ": " .. why end
     local wantLooks = readyFace and ((real and not totem) or totemTime)
     if looks ~= wantLooks then
-        say(wantLooks and "When it's ready lacks EZ-CDM's looks" or "When it's ready offers EZ-CDM's looks")
+        say(wantLooks and "When ready lacks EZ-CDM's looks" or "When ready offers EZ-CDM's looks")
     end
     local ownCd = real and totem and readyFace
     if (m.offCooldown ~= nil) ~= ownCd then
-        say(ownCd and "no When it's off cooldown chip" or "a When it's off cooldown chip")
+        say(ownCd and "no When off cooldown chip" or "a When off cooldown chip")
     end
     if C.FitsKind("offCooldown", kind) ~= (real and readyFace) then say("offCooldown fits wrongly") end
     if (m.totemDown ~= nil) ~= (totem and not totemTime) then
@@ -61,13 +61,13 @@ local function check(G, C, B, key, name, bad, totals)
     if C.FitsKind("totemDown", kind) ~= totem then say("totemDown fits wrongly") end
     local coolingFill = m.cooldown ~= nil and m.cooldown.fill == true
     if coolingFill ~= wantLooks then
-        say(wantLooks and "While it's cooling down lacks the fill" or "While it's cooling down offers the fill")
+        say(wantLooks and "While on cooldown lacks the fill" or "While on cooldown offers the fill")
     end
     if C.FitsKind("cooling", kind) ~= (readyFace and real and not totem) then say("cooling fits wrongly") end
-    -- Active needs the buff told up or down, as Daylight UI's own "While it's active" rows.
+    -- Active needs the buff told up or down, as Daylight UI's own "While active" rows.
     local wantActive = m.recast ~= nil and kind.aura ~= "debuff" and kind.tracked == true
     if (m.up ~= nil and m.up.fill == true) ~= wantActive then
-        say(wantActive and "While it's active lacks the fill" or "While it's active offers the fill")
+        say(wantActive and "While active lacks the fill" or "While active offers the fill")
     end
     if m.cooling or m.active then say("a chip of cooling's or active's own") end
     if coolingFill then totals.cooling = totals.cooling + 1 end

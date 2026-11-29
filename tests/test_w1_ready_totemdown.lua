@@ -5,7 +5,7 @@ local W = require("classworld")
 -- docs/tasks/w1-ready-totemdown.md: two EZ-CDM moments that every EZ look takes.
 --   offCooldown  its real cooldown is over (C_Spell.GetSpellCooldown isActive and
 --                isOnGCD, both NeverSecret). On a spell with a real cooldown that is no
---                totem, Daylight UI's "When it's ready" means the same, so the two are
+--                totem, Daylight UI's "When ready" means the same, so the two are
 --                one chip. One-shot looks fire as the cooldown ends; held looks stay lit
 --                while it's ready
 --   totemDown    the totem is gone, the opposite of totemUp. On a totem showing its own
@@ -59,10 +59,10 @@ end
 local LOOKS = "flash,sparkle,screen,flare,pulse,border,halo,text,swap,fill"
 
 -- ---------------------------------------------------------------------
--- 1. When it's ready: Daylight UI's moment and EZ-CDM's offCooldown, one chip
+-- 1. When ready: Daylight UI's moment and EZ-CDM's offCooldown, one chip
 -- ---------------------------------------------------------------------
 
-T.test("ready merge: Earth Shock shows one When it's ready, with Daylight UI's rows and every EZ look", function()
+T.test("ready merge: Earth Shock shows one When ready, with Daylight UI's rows and every EZ look", function()
     local w, key = place(EARTH_SHOCK)
     local G = w.ns.Grammar
     local kind = G.Kind(key)
@@ -71,8 +71,8 @@ T.test("ready merge: Earth Shock shows one When it's ready, with Daylight UI's r
     local m = moments(G, kind)
     T.isnil(m.offCooldown, "no second chip that means the same")
     T.eq(m.ready, "show,fade,hide,glow,sound," .. LOOKS, "Daylight UI's glow and sound, EZ-CDM's looks")
-    T.eq((G.MomentWords("ready", nil, kind)), "When it's ready", "Daylight UI's words")
-    T.eq(G.Describe({ moment = "ready", action = "flash" }, kind), "When it's ready, flash it.")
+    T.eq((G.MomentWords("ready", nil, kind)), "When ready", "Daylight UI's words")
+    T.eq(G.Describe({ moment = "ready", action = "flash" }, kind), "When ready, flash.")
     local fields, problems = G.Compile({ lines = { { moment = "ready", action = "glow" },
         { moment = "ready", action = "flash" }, { moment = "ready", action = "pulse" } } }, kind)
     T.eq(#problems, 0)
@@ -124,11 +124,11 @@ T.test("ready merge: a held look is lit while it's ready, the GCD too, dark on i
     noErrors()
 end)
 
-T.test("ready merge: and I'm in combat fires only as the cooldown ends in a fight", function()
+T.test("ready merge: and in combat fires only as the cooldown ends in a fight", function()
     local w, key = place(EARTH_SHOCK)
     local G = w.ns.Grammar
     local line = { moment = "ready", action = "flash", clauses = { { cond = "inCombat" } } }
-    T.eq(G.Describe(line, G.Kind(key)), "When it's ready and I'm in combat, flash it.")
+    T.eq(G.Describe(line, G.Kind(key)), "When ready and in combat, flash.")
     local sid = w.ns.Bridge.SpellOf(key)
     T.truthy(w.ns.Draft.Write(key, { lines = { line } }))
     w.Pass()
@@ -167,7 +167,7 @@ T.test("ready merge: rules round-trip through the merged moment and a reload", f
     noErrors()
 end)
 
-T.test("ready merge: Lightning Bolt has no real cooldown, so no EZ look on When it's ready", function()
+T.test("ready merge: Lightning Bolt has no real cooldown, so no EZ look on When ready", function()
     local w, key = place(LIGHTNING_BOLT)
     local G = w.ns.Grammar
     local kind = G.Kind(key)
@@ -201,13 +201,15 @@ T.test("totem down merge: Searing Totem shows one When my totem is down, Dayligh
     noErrors()
 end)
 
-T.test("totem down: When my totem is down and I'm in combat, flare around me (Flames, Impact)", function()
+T.test("totem down: When my totem is down and in combat, flare around me (Flames, Impact)", function()
     local w, key = place(SEARING, { procs = true })
     local G = w.ns.Grammar
     local line = { moment = "ready", action = "flare", value = { design = "flames", anim = "impact" },
                    clauses = { { cond = "inCombat" } } }
     T.eq(G.Describe(line, G.Kind(key)),
-        "When my totem is down and I'm in combat, flare around me (Flames, Impact, Proc Alerts' sound).")
+        "When my totem is down and in combat, flare around me.")
+    local o = G.Options(line, G.Kind(key))
+    T.eq(o[1].value .. ", " .. o[2].value .. ", " .. o[3].value, "Flames, Impact, Proc Alerts' sound")
     T.truthy(w.ns.Draft.Write(key, { lines = { line } }))
     w.Pass()
     local fk = "EZ-CDM:" .. w.ns.Looks.FlareKey(key, "totemDown:flare")
@@ -246,7 +248,7 @@ end)
 
 -- No placed piece on Forever is a Daylight UI totem with a real cooldown (test_sweep_ready
 -- counts them), so this one is made from Searing Totem's kind.
-T.test("totem down: a totem with a real cooldown keeps When it's off cooldown as its own chip", function()
+T.test("totem down: a totem with a real cooldown keeps When off cooldown as its own chip", function()
     local w, key = place(SEARING)
     local G = w.ns.Grammar
     local kind = setmetatable({ realCooldown = true }, { __index = G.Kind(key) })
@@ -254,9 +256,9 @@ T.test("totem down: a totem with a real cooldown keeps When it's off cooldown as
     local m = moments(G, kind)
     T.isnil(m.totemDown)
     T.eq(m.offCooldown, "glow,sound," .. LOOKS, "its own chip, glow and sound too")
-    T.eq((G.MomentWords("offCooldown", nil, kind)), "When it's off cooldown")
+    T.eq((G.MomentWords("offCooldown", nil, kind)), "When off cooldown")
     T.eq(G.Describe({ moment = "offCooldown", action = "flash", clauses = { { cond = "inCombat" } } }, kind),
-        "When it's off cooldown and I'm in combat, flash it.")
+        "When off cooldown and in combat, flash.")
     noErrors()
 end)
 

@@ -2,8 +2,8 @@ local stub = require("stub")   -- T (test helpers) is a global set by tests/run.
 local CW = require("cdmworld")
 local W = require("classworld")
 
--- The progress fill (wave 2, 1.2.0, docs/tasks/w2-fill.md): "fill it with my health /
--- target health / my power / time left", a look a line may end in.
+-- The progress fill (wave 2, 1.2.0, docs/tasks/w2-fill.md): "fill with my health /
+-- target health / my power / remaining time", a look a line may end in.
 --   1 the registry: always, cooling and active take the fill only and no sound; always
 --     is never an "and" part (cooling and active are since 1.3.0, test_r130_fill);
 --     the fill's watch joins a piece's handlers and events;
@@ -12,9 +12,9 @@ local W = require("classworld")
 --     bar, test_r130_fill); health and power
 --     go to the bar as the game gives them, through a curve ("rises" flips it); no
 --     target is empty; its events listen only while a fill of that source is lit
---   3 time left: a real cooldown's duration object, a totem's, or Daylight UI's clock
+--   3 remaining time: a real cooldown's duration object, a totem's, or Daylight UI's clock
 --     of your own buff; never on a proc or a buff that never wears off
---   4 Daylight UI's "While it's cooling down" and "While it's active" take the fill on
+--   4 Daylight UI's "While on cooldown" and "While active" take the fill on
 --     pieces where EZ-CDM's cooling and active mean the same
 --   5 its words and the drawer's picks
 
@@ -250,7 +250,7 @@ T.test("fill: its events listen only while a power fill is lit", function()
     T.truthy(on:find("UNIT_DISPLAYPOWER@player", 1, true), on)
     T.falsy(on:find("HEALTH", 1, true), on)
     write(w, key, { { moment = "always", action = "fill", value = { source = "time" } } })
-    T.eq(#L.FillEvents(), 0, "time left: none of its own")
+    T.eq(#L.FillEvents(), 0, "remaining time: none of its own")
     write(w, key, {})
     T.eq(#L.FillEvents(), 0, "the line gone: nothing")
     noErrors()
@@ -285,13 +285,13 @@ end)
 -- 3. Time left
 -- ---------------------------------------------------------------------
 
-T.test("fill: time left on Earth Shock's cooldown runs on its duration object", function()
+T.test("fill: remaining time on Earth Shock's cooldown runs on its duration object", function()
     local w, key = place(EARTH_SHOCK)
     local made = cooldownDurations()
     local sid = w.ns.Bridge.SpellOf(key)
     write(w, key, { { moment = "always", action = "fill", value = { source = "time" } } })
     local f = fillOf(w, key)
-    T.eq(f.bar:GetValue(), 0, "ready: no time left, empty")
+    T.eq(f.bar:GetValue(), 0, "ready: no remaining time, empty")
     w.Cooldown(sid, 6)
     local t = f.bar.__timer
     T.truthy(t and t[1] == made[sid], "its cooldown's duration object")
@@ -307,7 +307,7 @@ T.test("fill: time left on Earth Shock's cooldown runs on its duration object", 
     noErrors()
 end)
 
-T.test("fill: time left on a totem is its own duration", function()
+T.test("fill: remaining time on a totem is its own duration", function()
     local w, key = place(SEARING)
     local sid = w.ns.Bridge.SpellOf(key)
     write(w, key, { { moment = "cooldown", action = "fill", value = { source = "time" } } })
@@ -320,13 +320,13 @@ T.test("fill: time left on a totem is its own duration", function()
     noErrors()
 end)
 
-T.test("fill: time left on Lightning Shield is Daylight UI's clock of its buff", function()
+T.test("fill: remaining time on Lightning Shield is Daylight UI's clock of its buff", function()
     local w, key = place(LIGHTNING_SHIELD)
     write(w, key, { { moment = "up", action = "fill", value = { source = "time" } } })
     w.Cast(LIGHTNING_SHIELD)
     w.BuffUp(LIGHTNING_SHIELD, { duration = 600 })
     w.Pass()
-    T.truthy(lit(w, key, "active:fill"), "lit while it's active")
+    T.truthy(lit(w, key, "active:fill"), "lit while active")
     local f = fillOf(w, key)
     local t = f.bar.__timer
     T.truthy(t and type(t[1]) == "table", "a duration")
@@ -335,12 +335,12 @@ T.test("fill: time left on Lightning Shield is Daylight UI's clock of its buff",
     noErrors()
 end)
 
-T.test("fill: no time left on a proc or a buff that never wears off, and why", function()
+T.test("fill: no remaining time on a proc or a buff that never wears off, and why", function()
     local w, key = place(IMP_STORMSTRIKE)
     local G = w.ns.Grammar
     local kind = G.Kind(key)
     local keys, refused = G.FillSources(kind, { moment = "always", action = "fill" })
-    T.falsy(has(keys, "time"), "no time left on a buff you never cast")
+    T.falsy(has(keys, "time"), "no remaining time on a buff you never cast")
     T.truthy(refused[1] and refused[1].key == "time" and type(refused[1].why) == "string", "and the drawer says why")
     T.eq(#keys, 0, "nothing else to fill with either")
     T.falsy(G.Fits(kind, "always", "fill"), "so the fill isn't offered")
@@ -362,7 +362,7 @@ end)
 -- 4. Daylight UI's cooling down and active take the fill
 -- ---------------------------------------------------------------------
 
-T.test("fill: While it's cooling down takes the fill on Earth Shock, one chip", function()
+T.test("fill: While on cooldown takes the fill on Earth Shock, one chip", function()
     local w, key = place(EARTH_SHOCK)
     cooldownDurations()
     local G = w.ns.Grammar
@@ -378,7 +378,7 @@ T.test("fill: While it's cooling down takes the fill on Earth Shock, one chip", 
     T.eq(G.LineCondition({ moment = "cooldown", action = "fill" }, kind), "cooling")
     T.eq(G.DescribeRow({ { moment = "cooldown", action = "gray" },
         { moment = "cooldown", action = "fill", value = { source = "time" } } }, kind),
-        "While it's cooling down, turn it gray and fill it with time left (thin bar, drains).")
+        "While on cooldown, turn gray and fill with remaining time.")
     local sid = w.ns.Bridge.SpellOf(key)
     write(w, key, { { moment = "cooldown", action = "fill", value = { source = "time" } } })
     T.falsy(lit(w, key, "cooling:fill"), "ready: dark")
@@ -390,7 +390,7 @@ T.test("fill: While it's cooling down takes the fill on Earth Shock, one chip", 
     noErrors()
 end)
 
-T.test("fill: While it's active takes the fill on Lightning Shield, one chip", function()
+T.test("fill: While active takes the fill on Lightning Shield, one chip", function()
     local w, key = place(LIGHTNING_SHIELD)
     local G = w.ns.Grammar
     local kind = G.Kind(key)
@@ -421,15 +421,15 @@ T.test("fill: its words name the number, the shape, the way it fills and the col
     local w, key = place(EARTH_SHOCK)
     local G = w.ns.Grammar
     local kind = G.Kind(key)
-    T.eq(G.Describe({ moment = "always", action = "fill" }, kind), "Always fill it with my mana (thin bar, drains).", "the first that fits")
+    T.eq(G.Describe({ moment = "always", action = "fill" }, kind), "Always fill with my mana.", "the first that fits")
     T.eq(G.Describe({ moment = "always", action = "fill",
         value = { source = "time", shape = "bar", dir = "rise", color = GOLD } }, kind),
-        "Always fill it with time left (thin bar, rises) in the color you picked.")
+        "Always fill with remaining time.")
     T.eq(G.Describe({ moment = "always", action = "fill", value = { source = "power" } }, kind),
-        "Always fill it with my mana (thin bar, drains).")
+        "Always fill with my mana.")
     T.eq(G.DescribeRow({ { moment = "ready", action = "glow" },
         { moment = "ready", action = "fill", value = { source = "time" } } }, kind),
-        "When it's ready, glow and fill it with time left (thin bar, drains).")
+        "When ready, glow and fill with remaining time.")
     noErrors()
 end)
 
@@ -482,7 +482,7 @@ T.test("fill drawer: picked as an action, each pick a word, written as picked", 
     T.truthy(strip(Drawer).chip.fill, "the fill is offered")
     strip(Drawer).chip.fill:Click()
     T.deq(w.ns.Conditions.Rule(key), { cantCast = { fill = true } }, "written at once, nothing picked")
-    T.eq(sentences(Drawer)[1].said, "When I can't cast it, fill it with my mana (thin bar, drains) in the accent color.")
+    T.eq(sentences(Drawer)[1].said, "When not ready, fill with my mana (thin bar, down) in the accent color.")
     wordOf(Drawer, 1, "fillSource"):Click()
     T.eq(table.concat(strip(Drawer).keys, " "), "power time", "both on Earth Shock")
     strip(Drawer).chip.time:Click()
@@ -491,7 +491,7 @@ T.test("fill drawer: picked as an action, each pick a word, written as picked", 
     T.eq(table.concat(strip(Drawer).keys, " "), "drain rise")
     strip(Drawer).chip.rise:Click()
     T.deq(w.ns.Conditions.Rule(key), { cantCast = { fill = { value = { source = "time", dir = "rise" } } } })
-    T.eq(sentences(Drawer)[1].said, "When I can't cast it, fill it with time left (thin bar, rises) in the accent color.")
+    T.eq(sentences(Drawer)[1].said, "When not ready, fill with remaining time (thin bar, up) in the accent color.")
     -- Back to each default: left out of the value.
     wordOf(Drawer, 1, "fillSource"):Click()
     strip(Drawer).chip.power:Click()
