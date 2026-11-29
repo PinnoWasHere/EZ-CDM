@@ -1328,8 +1328,9 @@ end
 -- plain link that opens its picker, then "+ and". A pick writes at once.
 -- ---------------------------------------------------------------------
 
--- Opens Daylight UI's menu under word id, once no strip or panel is open.
-local function openMenu(id, keys, values, current, onPick)
+-- Opens Daylight UI's menu under word id, once no strip or panel is open. onHover(k),
+-- when given, hears the row under the mouse (a sound list previews it).
+local function openMenu(id, keys, values, current, onPick, onHover)
     if slot then
         slot = nil
         Drawer.Refresh()
@@ -1340,7 +1341,7 @@ local function openMenu(id, keys, values, current, onPick)
     API.Menu(owner, keys, values, current, function(k)
         menuUp = false
         onPick(k)
-    end)
+    end, nil, onHover and { onHover = onHover } or nil)
 end
 
 -- Opens word id's box in place of its value, text in it.
@@ -1411,8 +1412,8 @@ local function optionWord(o, x, kind, rules, row)
     local id = "line:" .. (key == "lead" and rowId(row) or x) .. ":" .. key
     drawn[id] = true
     local piece = { kind = "value", text = o.value, id = id, word = key }
-    local function menu(keys, values, now, onPick)
-        piece.onClick = function() openMenu(id, keys, values, now, onPick) end
+    local function menu(keys, values, now, onPick, onHover)
+        piece.onClick = function() openMenu(id, keys, values, now, onPick, onHover) end
         return piece
     end
     local function boxed(spec)
@@ -1490,13 +1491,15 @@ local function optionWord(o, x, kind, rules, row)
         return menu(keys, values, sound or Drawer.FLARE_SOUND, function(k)
             if k ~= Drawer.FLARE_SOUND then Bridge.PreviewAlert(k) end
             field("sound", k, Drawer.FLARE_SOUND)
+        end, function(k)
+            if k ~= Drawer.FLARE_SOUND then Bridge.HoverAlert(k) end
         end)
     elseif key == "sound" then
         local values, keys = sounds()
         return menu(keys, values, line.value, function(k)
             Bridge.PreviewAlert(k)
             value(k)
-        end)
+        end, Bridge.HoverAlert)
     elseif key == "color" and valued == "fill" then
         local _, _, _, color = Grammar.FillPicks(line.value, kind, line)
         local shift = color == L.FILL_SHIFT

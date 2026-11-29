@@ -2573,3 +2573,39 @@ T.test("drawer right-click: a chosen word goes back to its blank; a blank stays"
     T.isnil(Drawer.Slot(), "a right-click opens no strip")
     noErrors()
 end)
+
+T.test("drawer sound menu: the row under the mouse plays, as on Daylight UI's card", function()
+    local DUI, ns, Drawer, _, k, _, Ed = editorWorld()
+    Ed.Select(k.clap)
+    wordOf(Drawer, 1, "action"):Click()
+    pick(Drawer, "sound")
+    local played = {}
+    local keep = DUI.Sound.Alert
+    DUI.Sound.Alert = function(key) played[#played + 1] = key; return keep(key) end
+    wordOf(Drawer, 1, "sound"):Click()
+    local W = DUI.Widgets
+    T.truthy(W.menuOwner, "Daylight UI's menu is open")
+    local row
+    for i = 1, W.MENU_MAX_ROWS do
+        local r = W.MenuRow(i)
+        if r and r:IsShown() and r.key ~= nil and r.key ~= "none" and DUI.Sound.IsAlert(r.key) then
+            row = r
+            break
+        end
+    end
+    T.truthy(row, "a sound row in view")
+    stub.MouseEnter(row)
+    stub.RunTimers()
+    T.eq(played[#played], row.key, "the hovered sound plays")
+    -- Play Sounds off: a hover plays nothing.
+    ns.Settings.Set("sounds", false)
+    played = {}
+    stub.MouseLeave(row)
+    stub.MouseEnter(row)
+    stub.RunTimers()
+    T.eq(#played, 0, "nothing with sounds off")
+    ns.Settings.Set("sounds", true)
+    DUI.Sound.Alert = keep
+    W.CloseMenu()
+    noErrors()
+end)

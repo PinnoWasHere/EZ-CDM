@@ -231,6 +231,10 @@ Bridge.OPTIONAL = {
     -- Without them, a curve of API.Colors' BAD, WARN and GOOD, and Bridge.LOW_TICK.
     "DaylightUI.Health.GradientCurve",
     "ActionBars.Cooldowns.LOW_TICK",
+    -- A sound menu plays the row under the mouse (Bridge.HoverAlert), as Daylight UI's
+    -- card does; the menu calls its opts.onHover (Options/Widgets.lua). Without it, a
+    -- sound plays only once picked.
+    "DaylightUI.Sound.AlertHover",
 }
 
 -- The table a root name stands for, or nil.
@@ -1081,6 +1085,15 @@ function Bridge.PreviewAlert(key)
         return call("DaylightUI.Sound.AlertSample", key)
     end
     return Bridge.PlayAlert(key)
+end
+
+-- Previews the sound row under the mouse in Daylight UI's menu, after the short wait
+-- its own card's sound lists use (Sound.AlertHover). None, a heading, or sounds off
+-- plays nothing.
+function Bridge.HoverAlert(key)
+    if key == nil or key == "none" or not Bridge.SoundsOn() then return end
+    if type(Bridge.Resolve("DaylightUI.Sound.AlertHover")) ~= "function" then return end
+    return call("DaylightUI.Sound.AlertHover", key)
 end
 
 -- ---------------------------------------------------------------------
