@@ -177,6 +177,95 @@ local function endDemo()
     end)
 end
 
+-- The tallest the drawer is taken to be when placing the demo, and Daylight UI's
+-- settings card's height (its Look tab, CdmCard.lua) and the room it keeps at the top.
+Tour.DRAWER_H = 320
+Tour.CARD_H = 470
+Tour.CARD_TOP = 110
+
+-- A frame's box { l, r, b, t } from the screen's center, in the layout's units, or nil.
+local function boxOf(f)
+    if not (f and f:IsShown()) then return nil end
+    local l, r, b, t = f:GetLeft(), f:GetRight(), f:GetBottom(), f:GetTop()
+    if not (l and r and b and t) then return nil end
+    local k = f:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    local cx, cy = UIParent:GetWidth() / 2, UIParent:GetHeight() / 2
+    return { l = l * k - cx, r = r * k - cx, b = b * k - cy, t = t * k - cy }
+end
+
+local function overlap(a, b)
+    local w = math.min(a.r, b.r) - math.max(a.l, b.l)
+    local h = math.min(a.t, b.t) - math.max(a.b, b.b)
+    return (w > 0 and h > 0) and w * h or 0
+end
+
+-- Where Daylight UI's card opens for a spell at box p (CdmCard.lua place): right of
+-- it, else left, centered on it, kept on screen.
+local function cardFor(p, g)
+    local x = p.r + g.gap
+    if x + g.cardW > g.sw - 8 then x = p.l - g.gap - g.cardW end
+    x = math.max(-g.sw + 8, math.min(x, g.sw - 8 - g.cardW))
+    local top = (p.t + p.b) / 2 + g.cardH / 2
+    top = math.max(-g.sh + 8 + g.cardH, math.min(top, g.sh - g.top))
+    return { l = x, r = x + g.cardW, t = top, b = top - g.cardH }
+end
+
+-- The demo's spot for geometry g: { sw, sh (half the screen), size, gap, cardW, cardH,
+-- top, drawer (box), keep (boxes the demo mustn't sit on) }. The free spot whose card
+-- covers the least of the drawer, then the one nearest the editor's own first spot.
+-- Returns x, y (top left) and how much of the drawer the card covers, or nil.
+function Tour.SpotFor(g)
+    local best, bx, by, bd
+    for y = g.sh - g.top, -g.sh + 8 + g.size, -30 do
+        for x = -g.sw + 8, g.sw - 8 - g.size, 35 do
+            local p = { l = x, r = x + g.size, t = y, b = y - g.size }
+            local free = true
+            for _, k in ipairs(g.keep) do
+                if overlap({ l = p.l - 8, r = p.r + 8, t = p.t + 8, b = p.b - 8 }, k) > 0 then
+                    free = false
+                    break
+                end
+            end
+            if free then
+                local cover = g.drawer and overlap(cardFor(p, g), g.drawer) or 0
+                local d = (x + g.size / 2) ^ 2 + (y - g.size / 2 - 140) ^ 2
+                if best == nil or cover < best or (cover == best and d < bd) then
+                    best, bx, by, bd = cover, x, y, d
+                end
+            end
+        end
+    end
+    if best == nil then return nil end
+    return math.floor(bx + 0.5), math.floor(by + 0.5), best
+end
+
+-- The drawer's box when open: the tray's width, out of its bottom or top edge as
+-- the drawer opens (Drawer.lua place), Tour.DRAWER_H tall at least.
+local function drawerBox(tray, sh)
+    local d = boxOf(ns.Drawer.Frame())
+    local h = math.max(Tour.DRAWER_H, d and (d.t - d.b) or 0)
+    local below, above = tray.b + sh, sh - tray.t
+    if below >= h or below >= above then return { l = tray.l, r = tray.r, t = tray.b, b = tray.b - h } end
+    return { l = tray.l, r = tray.r, b = tray.t, t = tray.t + h }
+end
+
+-- Where the demo goes on this screen, so Daylight UI's card for it covers as little
+-- of the drawer as it can (none, where the screen has room). x, y, and the cover; nil
+-- before the editor is placed, and the editor finds its own spot.
+function Tour.DemoSpot()
+    local tray = boxOf(Bridge.EditorTray())
+    if not tray then return nil end
+    local sh = UIParent:GetHeight() / 2
+    local keep = { tray, drawerBox(tray, sh) }
+    keep[#keep + 1] = boxOf(ns.Start.Frame())
+    for _, b in pairs(Bridge.LayoutBoxes() or {}) do
+        keep[#keep + 1] = { l = b.x, r = b.x + b.w, t = b.y, b = b.y - b.h }
+    end
+    return Tour.SpotFor({ sw = UIParent:GetWidth() / 2, sh = sh, size = Bridge.IconSize() or 40,
+        gap = Bridge.CardGap() or 36, cardW = Bridge.CardWidth() or 480, cardH = Tour.CARD_H,
+        top = Tour.CARD_TOP, drawer = keep[2], keep = keep })
+end
+
 -- Places the demo in the open editor's layout, the way the tray adds a spell.
 -- The marker is saved first, so a /reload at any point clears it. The editor's
 -- pick stays as it was: the pick stop asks for the demo.
@@ -189,7 +278,8 @@ local function makeDemo()
     if not p then return end
     local db, picked = savedVars(), Bridge.Selected()
     db.tourDemo = { profile = p, key = key, had = keep(db, p, key), keys = Bridge.LayoutKeys(p) }
-    if not Bridge.AddPiece(key, "icon") then
+    local x, y = Tour.DemoSpot()
+    if not Bridge.AddPiece(key, "icon", x, y) then
         db.tourDemo = nil
         return
     end
@@ -205,6 +295,9 @@ end
 -- Picks the demo, so the drawer shows it.
 local function pickTheDemo()
     if placed() and Bridge.Selected() ~= demo then Bridge.Select(demo) end
+    -- Where the screen had no room to keep Daylight UI's card off the drawer, the
+    -- drawer comes to the front, as a click on it does.
+    ns.Drawer.Lift()
 end
 
 -- Puts Tour.RECIPE on the demo through Draft, as the drawer's recipe chip does.
@@ -339,14 +432,9 @@ Tour.STEPS = {
       follow = true },
 }
 
--- The tour card keeps clear of the drawer and Daylight UI's settings card, not only
--- of the part it lights.
-local function avoid() return ns.Drawer.Frame(), Bridge.EditorCard() end
-
 -- The engine leaves a stop with no next one only as the tour ends, however it ends:
 -- Done, Skip tour, Escape, a fight, the editor's close, an error in a stop.
 for _, step in ipairs(Tour.STEPS) do
-    step.avoid = avoid
     step.leave = function(nextStep)
         if nextStep == nil then endDemo() end
     end

@@ -528,16 +528,53 @@ T.test("tour: Tour.lua never acts in the game for the player", function()
     T.eq(table.concat(found, ", "), "", "game actions in Tour.lua")
 end)
 
-T.test("tour: every stop's card keeps clear of the drawer and Daylight UI's settings card", function()
-    local _, ns, AB = layoutWorld()
-    local Ed = AB.CdmEditor
-    Ed.Open(); stub.RunTimers()
-    Ed.Select(ns.Tour.Demo()); stub.RunTimers()
-    for _, step in ipairs(ns.Tour.STEPS) do
-        T.truthy(step.avoid, step.id .. ": avoid")
-        local a, b = step.avoid()
-        T.eq(a, ns.Drawer.Frame(), step.id .. ": the drawer")
-        T.eq(b, AB.CdmCard.Frame(), step.id .. ": Daylight UI's card")
+-- A 1365 x 768 screen (half sizes) and Daylight UI's card and icon sizes.
+local function geometry(tray, drawer, start)
+    return { sw = 683, sh = 384, size = 36, gap = 36, cardW = 480, cardH = 470, top = 110,
+        drawer = drawer, keep = { tray, drawer, start } }
+end
+
+-- Daylight UI's card for a spell at x, y (CdmCard.lua place), as the test sees it.
+local function cardAt(g, x, y)
+    local cx = x + g.size + g.gap
+    if cx + g.cardW > g.sw - 8 then cx = x - g.gap - g.cardW end
+    return cx, cx + g.cardW
+end
+
+T.test("tour: the demo goes where Daylight UI's card for it stays off the drawer", function()
+    local _, ns = layoutWorld()
+    T.falsy(ns.Tour.STEPS[1].avoid, "the tour card goes where Daylight UI's engine puts it")
+    -- The tray moved to the top left, the drawer under it, the start block beside it.
+    local tray = { l = -670, r = -38, t = 370, b = 282 }
+    local drawer = { l = -670, r = -38, t = 282, b = -38 }
+    local start = { l = -32, r = 208, t = 370, b = 274 }
+    local g = geometry(tray, drawer, start)
+    local x, y, cover = ns.Tour.SpotFor(g)
+    T.truthy(x, "a spot")
+    T.eq(cover, 0, "the card covers none of the drawer")
+    local l = cardAt(g, x, y)
+    T.truthy(l >= drawer.r, "the card opens right of the drawer: " .. l)
+    for _, k in ipairs(g.keep) do
+        T.falsy(x < k.r + 8 and k.l < x + 36 + 8 and y - 36 < k.t + 8 and k.b < y + 8, "the demo sits on nothing")
     end
+    -- Daylight UI's default: the tray centered at the bottom. No spot keeps the card
+    -- off a centered drawer, so the least cover wins and the tour brings the drawer
+    -- to the front instead.
+    tray = { l = -316, r = 316, t = -280, b = -368 }
+    drawer = { l = -316, r = 316, t = 40, b = -280 }
+    g = geometry(tray, drawer, { l = 322, r = 562, t = -280, b = -368 })
+    local _, _, least = ns.Tour.SpotFor(g)
+    T.truthy(least ~= nil, "still a spot")
+    noErrors()
+end)
+
+T.test("tour: on the drawer's stops, the drawer is in front of Daylight UI's card", function()
+    local DUI, ns, AB = layoutWorld()
+    local Ed = AB.CdmEditor
+    ns.Drawer.SetExpanded(false)
+    Ed.Open(); stub.RunTimers()
+    ns.Drawer.Drop()
+    walkTo(DUI, "word")
+    T.truthy(ns.Drawer.Front(), "the drawer in front")
     noErrors()
 end)

@@ -204,9 +204,13 @@ Bridge.OPTIONAL = {
     "DaylightUI.Tour.Stop",
     "DaylightUI.Tour.Pop",
     "ActionBars.CdmEditor.PreviewOf",
-    -- The spell's settings card, which the tour's card keeps clear of. Without it,
-    -- the tour card may cover it.
-    "ActionBars.CdmCard.Frame",
+    -- Where the tour's demo spell goes: right of the drawer, with room for Daylight
+    -- UI's settings card on its right, so the card never covers the drawer. Without
+    -- them, the demo takes the editor's own free spot.
+    "ActionBars.CdmData.Layout",
+    "ActionBars.CdmData.LOOK",
+    "ActionBars.CdmCard.W",
+    "ActionBars.CdmCard.GAP",
     -- The start block buttons' tooltips, as Daylight UI's cards show theirs. Without
     -- them, no tooltip.
     "DaylightUI.Widgets.Tooltip",
@@ -779,8 +783,21 @@ function Bridge.EditorAttach() return call("ActionBars.CdmEditor.Attach") ~= nil
 -- The editor's spell tray and the full-screen frame it sits on, once built.
 function Bridge.EditorTray() return call("ActionBars.CdmEditor.Tray") end
 function Bridge.EditorOverlay() return call("ActionBars.CdmEditor.Overlay") end
--- Daylight UI's settings card for the picked spell, or nil.
-function Bridge.EditorCard() return call("ActionBars.CdmCard.Frame") end
+-- The edited layout's pieces as boxes { x, y (top), w, h } from the screen's center,
+-- or nil.
+function Bridge.LayoutBoxes()
+    local set = Bridge.Layout()
+    if type(set) ~= "table" then return nil end
+    return call("ActionBars.CdmData.Layout", set)
+end
+
+-- A new icon's size, and Daylight UI's settings card's width and its gap from a spell.
+function Bridge.IconSize()
+    local look = Bridge.Resolve("ActionBars.CdmData.LOOK")
+    return type(look) == "table" and look.size or nil
+end
+function Bridge.CardWidth() return Bridge.Resolve("ActionBars.CdmCard.W") end
+function Bridge.CardGap() return Bridge.Resolve("ActionBars.CdmCard.GAP") end
 
 -- Daylight UI's tooltip on owner (a title and a line under it), and its hide.
 function Bridge.Tooltip(owner, title, desc) return call("DaylightUI.Widgets.Tooltip", owner, title, desc) end
@@ -1505,15 +1522,16 @@ function Bridge.TraySpells() return call("ActionBars.CdmEditor.Spells") end
 -- Picks a piece in the open editor (nil for none).
 function Bridge.Select(key) return call("ActionBars.CdmEditor.Select", key) end
 
--- Adds key to the open editor's layout as shape, at a free spot, as a tray pick
--- does (CdmEditor.Add). The editor picks it.
-function Bridge.AddPiece(key, shape)
+-- Adds key to the open editor's layout as shape, at x, y (its top left from the
+-- screen's center) or else a free spot, as a tray pick does (CdmEditor.Add). The
+-- editor picks it.
+function Bridge.AddPiece(key, shape, x, y)
     local ok, why = canWrite()
     if not ok then return false, why end
     if not Bridge.EditorOpen() then return false, "rejected" end
     local set = Bridge.Layout()
     if type(set) ~= "table" or type(set.pieces) ~= "table" or set.pieces[key] then return false, "rejected" end
-    call("ActionBars.CdmEditor.Add", key, shape)
+    call("ActionBars.CdmEditor.Add", key, shape, x, y)
     return answer(set.pieces[key] ~= nil)
 end
 
