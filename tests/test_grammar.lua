@@ -980,7 +980,7 @@ T.test("grammar options: the sentence says what happens, the Options row says ho
     local glow = { moment = "ready", action = "glow", style = "comet", value = COLOR }
     local said, o = G.Split(glow)
     T.eq(said, "When ready, glow.")
-    T.eq(optionsText(o), "Style: Comet · Color: a pick")
+    T.eq(optionsText(o), "Style: Comet · Color: #336699")
     T.eq(o[1].key .. " " .. o[2].key, "style color", "each pick keyed as the drawer's word")
     T.deq(o[2].rgb, COLOR, "the picked color goes with it")
     T.eq(optionsText(G.Options(L("ready", "glow"))), "Style: the spell's style · Color: accent")
@@ -995,7 +995,7 @@ T.test("grammar options: the sentence says what happens, the Options row says ho
     T.eq(optionsText(G.Options(L("always", "fill"))), "Fills: down · Color: accent")
     T.eq(optionsText(G.Options(L("always", "fill", { dir = "rise", color = "shift" }))),
         "Fills: up · Color: changes as it runs out")
-    T.eq(optionsText(G.Options(L("always", "fill", { color = COLOR }))), "Fills: down · Color: a pick")
+    T.eq(optionsText(G.Options(L("always", "fill", { color = COLOR }))), "Fills: down · Color: #336699")
     T.eq(#G.Options(L("cooldown", "gray")), 0, "an action with no how has no Options row")
     T.eq(#G.Options({ moment = "ready" }), 0, "nor a line with no action yet")
     T.eq(optionsText(G.RowOptions({ L("ready", "glow"), L("ready", "sound", SOUND) })),
@@ -1017,11 +1017,11 @@ T.test("grammar options: the sentence says what happens, the Options row says ho
         { moment = "recast", action = "sound", at = 5, value = SOUND } })),
         "Alert: 5 seconds · Style: the spell's style · Color: accent · Sound: " .. quest, "a row's lead once, first")
     T.eq(both(L("unusable", "flash", { COLOR[1], COLOR[2], COLOR[3] })),
-        "When it can't be used, flash. | Repeat: once · Color: a pick")
-    T.eq(both(L("unusable", "border", COLOR)), "When it can't be used, color the border. | Color: a pick")
+        "When it can't be used, flash. | Repeat: once · Color: #336699")
+    T.eq(both(L("unusable", "border", COLOR)), "When it can't be used, color the border. | Color: #336699")
     T.eq(both(L("unusable", "halo")), "When it can't be used, light a halo. | Color: accent")
-    T.eq(both(L("up", "tint", COLOR)), "While active, color the sweep. | Color: a pick")
-    T.eq(both(L("almost", "numbers", COLOR)), "When almost ready, color the numbers. | Color: a pick")
+    T.eq(both(L("up", "tint", COLOR)), "While active, color the sweep. | Color: #336699")
+    T.eq(both(L("almost", "numbers", COLOR)), "When almost ready, color the numbers. | Color: #336699")
     T.eq(optionsText(G.Options(L("almost", "numbers"))), "Color: Daylight's color", "none picked: Daylight UI's own")
     T.eq(both(L("short", "swap", 136048)), "When low rage, swap the icon. | Icon: the icon you picked")
     T.eq(optionsText(G.Options(L("short", "swap"))), "Icon: pick…", "no icon yet: the blank")

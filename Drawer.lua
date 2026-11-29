@@ -299,7 +299,13 @@ end
 -- blue, "act" the action in its orange (look.md, Sentence colors).
 local GRADIENT_END = { when = 1, act = 2 }
 
+-- color: an ink name, "accent", a gradient end, or a picked { r, g, b } (a Color
+-- value shows its own color).
 local function paint(fs, color)
+    if type(color) == "table" then
+        fs:SetTextColor(color[1], color[2], color[3])
+        return
+    end
     if color == "accent" then
         fs:SetTextColor(API.Accent())
         return
@@ -1412,6 +1418,10 @@ local function optionWord(o, x, kind, rules, row)
     local id = "line:" .. (key == "lead" and rowId(row) or x) .. ":" .. key
     drawn[id] = true
     local piece = { kind = "value", text = o.value, id = id, word = key }
+    -- A Color value in its own color: "accent" in the accent, a pick's hex in the pick.
+    if key == "color" then
+        piece.color = o.rgb or (o.value == WORDING.optionColors.accent and "accent") or nil
+    end
     local function menu(keys, values, now, onPick, onHover)
         piece.onClick = function() openMenu(id, keys, values, now, onPick, onHover) end
         return piece

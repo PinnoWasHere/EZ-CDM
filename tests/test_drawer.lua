@@ -436,7 +436,7 @@ local function wordOf(Drawer, i, kind)
     end
 end
 
--- Line i's Options row as words: "Style: the spell's style · Color: a pick".
+-- Line i's Options row as words: "Style: the spell's style · Color: #FFD100".
 local function optionsText(Drawer, i)
     local o = optionsOf(Drawer, i)
     return o and (o.said:gsub("%s*%+ and$", "")) or nil
@@ -676,7 +676,7 @@ end)
 T.test("drawer options: each line's quiet second row, label: value, then + and", function()
     local DUI, ns, Drawer, _, k, _, Ed = editorWorld()
     Ed.Select(k.clap)
-    T.eq(optionsText(Drawer, 1), "Style: the spell's style \194\183 Color: a pick", "the glow's how, from Grammar.RowOptions")
+    T.eq(optionsText(Drawer, 1), "Style: the spell's style \194\183 Color: #FFD100", "the glow's how, from Grammar.RowOptions")
     T.eq(optionsText(Drawer, 2), "Opacity: " .. math.floor((ns.Bridge.Option({}, "cdAlpha") or 0) * 100 + 0.5) .. "%",
         "the spell's one see-through amount, on its fade line")
     T.eq(#blocksWith(Drawer, "fade"), 0, "no see-through sentence of its own")
@@ -1042,7 +1042,10 @@ T.test("drawer writes: the see-through amount, a sound and a glow color", functi
         T.truthy(info, "Daylight UI's color picker opened")
         info.swatchFunc()
         T.deq(pieceOf(k.clap).readyGlowColor, { 1, 0, 0 }, "the picked color is saved")
-        T.eq(stub.Text(wordOf(Drawer, 1, "color").text), "a pick")
+        local word = wordOf(Drawer, 1, "color")
+        T.eq(stub.Text(word.text), "#FF0000", "a pick reads as its hex code")
+        local r, g, b = word.text:GetTextColor()
+        T.deq({ r, g, b }, { 1, 0, 0 }, "in the color it names")
     end)
     _G.ColorPickerFrame = keepPicker
     assert(ok, err)
@@ -1479,7 +1482,7 @@ T.test("drawer style: each glow line has its own style word, written live", func
     local DUI, ns, Drawer, AB, k, _, Ed = editorWorld()
     Ed.Select(k.clap)
     T.eq(sentences(Drawer)[1].said, "When ready, glow.")
-    T.eq(optionsText(Drawer, 1), "Style: the spell's style \194\183 Color: a pick")
+    T.eq(optionsText(Drawer, 1), "Style: the spell's style \194\183 Color: #FFD100")
     wordOf(Drawer, 1, "style"):Click()
     T.eq(DUI.Widgets.menuOwner, wordOf(Drawer, 1, "style"), "Daylight UI's menu, under its Options value")
     local want = { "piece", "ring" }
@@ -1494,7 +1497,7 @@ T.test("drawer style: each glow line has its own style word, written live", func
     T.deq(EZCDMDB.glowStyle[profile][k.clap], { ready = "twinkle" }, "EZ-CDM's, by moment")
     T.eq(pieceOf(k.clap).glowStyle, "comet", "the piece's own style untouched")
     T.eq(sentences(Drawer)[1].said, "When ready, glow.")
-    T.eq(optionsText(Drawer, 1), "Style: Twinkle \194\183 Color: a pick")
+    T.eq(optionsText(Drawer, 1), "Style: Twinkle \194\183 Color: #FFD100")
     T.eq(blockWith(Drawer, "style").said, "Other glows use Comet.", "the piece's style, for the rest")
     -- Back to the spell's style.
     pick(Drawer, "piece")
@@ -1812,7 +1815,7 @@ T.test("drawer: EZ-CDM's up glow on a holder piece reads as the line, with its r
     AB.CdmEditor.Select(k.shout)
     -- Daylight UI's own glow, set on its card, reads as the line with no note.
     T.eq(said(Drawer), "While active, glow.")
-    T.truthy(optionsText(Drawer, 1):find("Color: a pick", 1, true), "its color in the Options row")
+    T.truthy(optionsText(Drawer, 1):find("Color: #", 1, true), "its color in the Options row")
     T.isnil(blockWith(Drawer, "ezGlow"), "still Daylight UI's glow until the next write")
     T.truthy(ns.Draft.Write(k.shout, ns.Draft.Rules(k.shout)))
     ns.Bridge.EditorChanged(); stub.RunTimers()
@@ -2607,5 +2610,35 @@ T.test("drawer sound menu: the row under the mouse plays, as on Daylight UI's ca
     ns.Settings.Set("sounds", true)
     DUI.Sound.Alert = keep
     W.CloseMenu()
+    noErrors()
+end)
+
+T.test("drawer options: Color reads accent in the accent, a pick as its hex code in that color", function()
+    local DUI, ns, Drawer, AB, k, _, Ed = editorWorld()
+    local G = ns.Grammar
+    T.eq(G.Hex({ 0.5529412, 0, 0.0078431 }), "#8D0002")
+    -- The world's Thunder Clap carries a gold glow color; this starts from none.
+    AB.CdmData.SetSpellValue(AB.CdmData.Ensure(1), k.clap, "readyGlowColor", nil)
+    T.eq(G.Hex({ 1, 1, 1 }), "#FFFFFF")
+    T.eq(G.Hex({ 0, 0, 0 }), "#000000")
+    Ed.Select(k.clap)
+    T.truthy(ns.Draft.Write(k.clap, { lines = { { moment = "ready", action = "glow" } } }))
+    Drawer.Refresh()
+    local word = wordOf(Drawer, 1, "color")
+    T.eq(stub.Text(word.text), "accent")
+    local r, g, b = word.text:GetTextColor()
+    local ar, ag, ab = DUI.API.Accent()
+    T.deq({ r, g, b }, { ar, ag, ab }, "accent in the accent")
+    T.truthy(ns.Draft.Write(k.clap, { lines = { { moment = "ready", action = "glow", value = { 0.2, 0.4, 1 } } } }))
+    Drawer.Refresh()
+    word = wordOf(Drawer, 1, "color")
+    T.eq(stub.Text(word.text), "#3366FF")
+    r, g, b = word.text:GetTextColor()
+    T.deq({ r, g, b }, { 0.2, 0.4, 1 }, "the hex in its own color")
+    -- The style word beside it keeps the row's plain text color.
+    local style = wordOf(Drawer, 1, "style")
+    local sr, sg, sb = style.text:GetTextColor()
+    local text = DUI.API.Colors().TEXT
+    T.deq({ sr, sg, sb }, { text[1], text[2], text[3] })
     noErrors()
 end)

@@ -1853,7 +1853,8 @@ Grammar.WORDING = {
         design = "Flare", anim = "Moves", flareSound = "Sound", text = "Words", fade = "Opacity",
         lead = "Alert", icon = "Icon",
     },
-    optionColors = { accent = "accent", pick = "a pick", shift = "changes as it runs out" },
+    -- A picked color reads as its hex code (Grammar.Hex), in that color.
+    optionColors = { accent = "accent", shift = "changes as it runs out" },
     -- Between two Options picks, and a color's choice that opens Daylight UI's picker.
     optionsGap = " · ",
     pickColor = "pick…",
@@ -2442,13 +2443,19 @@ local function option(out, key, value, action, rgb)
     out[#out + 1] = { key = key, label = WORDING.options[key], value = value, action = action, rgb = rgb }
 end
 
+-- A picked color as its hex code: { 0.55, 0, 0.01 } reads "#8D0002".
+function Grammar.Hex(c)
+    local function byte(v) return math.floor(math.max(0, math.min(1, tonumber(v) or 0)) * 255 + 0.5) end
+    return ("#%02X%02X%02X"):format(byte(c[1]), byte(c[2]), byte(c[3]))
+end
+
 local function colorOption(out, color, action, shift)
     if color == nil then
         option(out, "color", WORDING.optionColors.accent, action)
     elseif shift then
         option(out, "color", WORDING.optionColors.shift, action)
     else
-        option(out, "color", WORDING.optionColors.pick, action, color)
+        option(out, "color", Grammar.Hex(color), action, color)
     end
 end
 
@@ -2493,7 +2500,7 @@ local function actionOptions(out, line, kind)
     elseif a == "numbers" then
         -- With none picked the numbers keep Daylight UI's own color.
         if isRGB(line.value) then
-            option(out, "color", WORDING.optionColors.pick, a, line.value)
+            option(out, "color", Grammar.Hex(line.value), a, line.value)
         else
             option(out, "color", WORDING.daylightColor, a)
         end
