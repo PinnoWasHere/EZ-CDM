@@ -123,7 +123,7 @@ local function validSpell(spec, v, B)
     return false
 end
 
-T.test("grammar: every field and value it can write is valid on Daylight UI 2.4.3", function()
+T.test("grammar: every field and value it can write is valid on Daylight UI 2.5", function()
     local _, ns, G, AB = world()
     local B = ns.Bridge
     local spell, bad = AB.CdmData.SPELL_FIELDS, {}
@@ -1369,7 +1369,7 @@ local DEPARTURE = "missing glow (CdmCard.lua:285-294, 704)"
 local RECAST = "recast glow on a spell you never cast (CdmCard.lua:422-424)"
 -- The third departure. The card offers Color when almost ready on any icon with
 -- numbers (CdmCard.lua:522-524), but it only colors a spell cooldown's numbers
--- (Cooldowns.lua:336-350), so the grammar offers it on cooldowns only.
+-- (Cooldowns.lua:337-351), so the grammar offers it on cooldowns only.
 local LOW = "almost-ready color on a buff alone (CdmCard.lua:522-524)"
 -- The fourth departure. The card hides Glow (Buff up) on a buff nothing can tell
 -- about (CdmCard.lua:294-299). EZ-CDM draws that glow inside the client's aura

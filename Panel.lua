@@ -20,10 +20,10 @@ local API = DaylightUI.API
 local Panel = {}
 ns.Panel = Panel
 
--- Daylight UI's menu row height and its tick's size (Options/Widgets.lua:2959, 2991).
+-- Daylight UI's menu row height and its tick's size (Options/Widgets.lua:3104, 3136).
 Panel.ROW = 26
 Panel.TICK = 14
--- The hover band: the menu's soft wash (Options/Widgets.lua:2976).
+-- The hover band: the menu's soft wash (Options/Widgets.lua:3121).
 Panel.HOVER = { 1, 1, 1, 0.06 }
 Panel.HINT = "Or type what you mean"
 Panel.NONE = "Nothing matches that."
@@ -72,7 +72,7 @@ function Panel.Held() return held end
 
 local function dismiss()
     if not (f and f:IsShown()) then return end
-    Bridge.PlaySound("dismiss") -- look-ok: Daylight UI's menu sound on a dismiss (Options/Widgets.lua:2897)
+    Bridge.PlaySound("dismiss") -- look-ok: Daylight UI's menu sound on a dismiss (Options/Widgets.lua:3042)
     local s = shown
     Panel.Hide()
     if s and s.onDismiss then s.onDismiss() end
@@ -91,7 +91,7 @@ local function makeRow()
     r.text:SetPoint("RIGHT", r, "RIGHT", -(2 * pad() + Panel.TICK), 0)
     r.text:SetWordWrap(false)
     r.check = r:CreateTexture(nil, "ARTWORK")
-    r.check:SetTexture(API.Media("ui-check.png")) -- look-ok: Daylight UI's menu tick (Options/Widgets.lua:2991)
+    r.check:SetTexture(API.Media("ui-check.png")) -- look-ok: Daylight UI's menu tick (Options/Widgets.lua:3136)
     r.check:SetSize(Panel.TICK, Panel.TICK)
     r.check:SetPoint("RIGHT", r, "RIGHT", -pad(), 0)
     r:RegisterForClicks("LeftButtonUp")
@@ -100,7 +100,7 @@ local function makeRow()
     r:SetScript("OnClick", function(self)
         local s, k = shown, self.key
         if not s then return end
-        Bridge.PlaySound("click") -- look-ok: Daylight UI's menu row sound (Options/Widgets.lua:3014)
+        Bridge.PlaySound("click") -- look-ok: Daylight UI's menu row sound (Options/Widgets.lua:3159)
         Panel.Hide()
         s.onPick(k)
     end)

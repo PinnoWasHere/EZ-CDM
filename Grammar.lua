@@ -855,7 +855,7 @@ fits = function(kind, moment, action)
         return kind.cooldown
     elseif moment == "almost" then
         -- The card offers this on any icon with numbers (CdmCard.lua:522-524), but it
-        -- only colors a spell cooldown's numbers (Cooldowns.lua:336-350), so a buff
+        -- only colors a spell cooldown's numbers (Cooldowns.lua:337-351), so a buff
         -- alone doesn't take it.
         return kind.cooldown and kind.shape == "icon" and kind.numbers
     elseif moment == "up" then
