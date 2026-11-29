@@ -906,3 +906,21 @@ docTest("bridge: each internal's file:line in the list names it in Daylight UI",
     end
     T.eq(table.concat(bad, "\n  "), "", "every row points at its definition (re-check after a Daylight UI update)")
 end)
+
+T.test("bridge: the color picker opens above EZ-CDM's lifted frames and takes its strata back", function()
+    local _, _, B = world()
+    -- The stub has no game color picker; a plain frame stands in for it.
+    local keep = ColorPickerFrame
+    ColorPickerFrame = keep or CreateFrame("Frame", nil, UIParent)
+    local cp = ColorPickerFrame
+    cp:SetFrameStrata("DIALOG")
+    B.PickColor({ 1, 0, 0 }, function() end)
+    T.eq(cp:GetFrameStrata(), B.PICKER_STRATA, "above FULLSCREEN, where a click lifts the drawer")
+    cp:Hide()
+    T.eq(cp:GetFrameStrata(), "DIALOG", "its own strata back once it closes")
+    B.PickColor({ 1, 0, 0 }, function() end)
+    T.eq(cp:GetFrameStrata(), B.PICKER_STRATA, "and again on the next open")
+    cp:Hide()
+    ColorPickerFrame = keep
+    noErrors()
+end)

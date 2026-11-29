@@ -745,8 +745,22 @@ function Bridge.SpellTexture(key) return call("ActionBars.CdmEditor.SpellTexture
 -- onChange({ r, g, b }) runs on each pick (once on release for a drag), and with
 -- the start color on Cancel. alpha adds the opacity bar, and colors come as
 -- { r, g, b, a }, as the card's colors with alpha (CdmCard.lua:699).
+-- The picker opens above EZ-CDM's frames, which a click lifts to FULLSCREEN (Drawer.LIFT),
+-- and takes its own strata back as it closes.
+Bridge.PICKER_STRATA = "FULLSCREEN_DIALOG"
+local pickerStrata  -- the picker's own strata, kept from its first EZ-CDM open
 function Bridge.PickColor(start, onChange, alpha)
-    return call("DaylightUI.Widgets.OpenColorPicker", start, onChange, alpha == true)
+    local result = call("DaylightUI.Widgets.OpenColorPicker", start, onChange, alpha == true)
+    local cp = rawget(_G, "ColorPickerFrame")
+    if type(cp) == "table" and cp.SetFrameStrata then
+        if not pickerStrata then
+            pickerStrata = cp:GetFrameStrata()
+            cp:HookScript("OnHide", function(self) self:SetFrameStrata(pickerStrata) end)
+        end
+        cp:SetFrameStrata(Bridge.PICKER_STRATA)
+        cp:Raise()
+    end
+    return result
 end
 -- The faint 1 px divider Daylight UI's windows draw between areas. The caller
 -- anchors it.
