@@ -527,3 +527,17 @@ T.test("tour: Tour.lua never acts in the game for the player", function()
     end
     T.eq(table.concat(found, ", "), "", "game actions in Tour.lua")
 end)
+
+T.test("tour: every stop's card keeps clear of the drawer and Daylight UI's settings card", function()
+    local _, ns, AB = layoutWorld()
+    local Ed = AB.CdmEditor
+    Ed.Open(); stub.RunTimers()
+    Ed.Select(ns.Tour.Demo()); stub.RunTimers()
+    for _, step in ipairs(ns.Tour.STEPS) do
+        T.truthy(step.avoid, step.id .. ": avoid")
+        local a, b = step.avoid()
+        T.eq(a, ns.Drawer.Frame(), step.id .. ": the drawer")
+        T.eq(b, AB.CdmCard.Frame(), step.id .. ": Daylight UI's card")
+    end
+    noErrors()
+end)

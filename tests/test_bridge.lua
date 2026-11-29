@@ -569,7 +569,7 @@ T.test("bridge window: PickColor opens the game's color picker the way Daylight 
     noErrors()
 end)
 
-T.test("bridge looks: Daylight UI's link, chip and the setup guide's choice cards", function()
+T.test("bridge looks: Daylight UI's link, chip and tooltip", function()
     local DUI, _, B = world()
     local page = CreateFrame("Frame", nil, UIParent)
     page:SetSize(400, 300)
@@ -584,15 +584,13 @@ T.test("bridge looks: Daylight UI's link, chip and the setup guide's choice card
     T.truthy(chip and chip.SetOn and chip.FitWidth, "W.Chip")
     chip.SetOn(true)
     T.truthy(chip.on, "on")
-    local picked
-    local picker = B.Picker(page, { keys = { "a", "b" }, width = 300, cols = 2, height = 84,
-        label = function(k) return "Card " .. k end, sub = function(k) return "Sub " .. k end,
-        get = function() return picked end, set = function(k) picked = k end })
-    T.truthy(picker.cards.a and picker.cards.b, "a card per key")
-    T.eq(picker.height, 84)
-    picker.cards.b:Click()
-    T.eq(picked, "b", "a click picks")
-    T.truthy(picker.cards.b.selected, "and ticks it")
+    local got
+    local keep = DUI.Widgets.Tooltip
+    DUI.Widgets.Tooltip = function(owner, title, desc) got = { owner, title, desc } end
+    B.Tooltip(page, "Title", "Line")
+    DUI.Widgets.Tooltip = keep
+    T.deq(got, { page, "Title", "Line" }, "Daylight UI's own tooltip")
+    B.HideTooltip()
     noErrors()
 end)
 

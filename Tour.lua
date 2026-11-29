@@ -339,9 +339,14 @@ Tour.STEPS = {
       follow = true },
 }
 
+-- The tour card keeps clear of the drawer and Daylight UI's settings card, not only
+-- of the part it lights.
+local function avoid() return ns.Drawer.Frame(), Bridge.EditorCard() end
+
 -- The engine leaves a stop with no next one only as the tour ends, however it ends:
 -- Done, Skip tour, Escape, a fight, the editor's close, an error in a stop.
 for _, step in ipairs(Tour.STEPS) do
+    step.avoid = avoid
     step.leave = function(nextStep)
         if nextStep == nil then endDemo() end
     end

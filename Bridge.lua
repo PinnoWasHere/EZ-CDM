@@ -61,7 +61,6 @@ Bridge.NEEDS = {
     "DaylightUI.Win.Parts.Rule",
     "DaylightUI.Win.Parts.GAP",
     -- Start block
-    "DaylightUI.InstallerCards.Picker",
     "ActionBars.CdmEditor.Open",
     -- Drawer: the editor functions EZ-CDM hooks (me.Hook), then what it reads
     "ActionBars.CdmEditor.Close",
@@ -205,6 +204,13 @@ Bridge.OPTIONAL = {
     "DaylightUI.Tour.Stop",
     "DaylightUI.Tour.Pop",
     "ActionBars.CdmEditor.PreviewOf",
+    -- The spell's settings card, which the tour's card keeps clear of. Without it,
+    -- the tour card may cover it.
+    "ActionBars.CdmCard.Frame",
+    -- The start block buttons' tooltips, as Daylight UI's cards show theirs. Without
+    -- them, no tooltip.
+    "DaylightUI.Widgets.Tooltip",
+    "DaylightUI.Widgets.HideTooltip",
     -- The tour's demo spell: picked from the tray, added as the tray adds one, and
     -- removed from its profile. Without them, the tour runs on the player's spells.
     "ActionBars.CdmEditor.Spells",
@@ -740,11 +746,6 @@ function Bridge.Rule(parent, vertical) return call("DaylightUI.Win.Parts.Rule", 
 -- The window parts' gap between blocks in px.
 function Bridge.Gap() return Bridge.Resolve("DaylightUI.Win.Parts.GAP") end
 
--- Daylight UI's choice cards, as its setup guide lays out one choice among several:
--- one card per key, the current one ticked. opts: keys, width, cols, height,
--- label(k), sub(k), get(), set(k). Returns a frame with .cards[k], .height and
--- Refresh().
-function Bridge.Picker(parent, opts) return call("DaylightUI.InstallerCards.Picker", parent, opts) end
 
 -- ---------------------------------------------------------------------
 -- Daylight UI's CDM editor
@@ -778,6 +779,12 @@ function Bridge.EditorAttach() return call("ActionBars.CdmEditor.Attach") ~= nil
 -- The editor's spell tray and the full-screen frame it sits on, once built.
 function Bridge.EditorTray() return call("ActionBars.CdmEditor.Tray") end
 function Bridge.EditorOverlay() return call("ActionBars.CdmEditor.Overlay") end
+-- Daylight UI's settings card for the picked spell, or nil.
+function Bridge.EditorCard() return call("ActionBars.CdmCard.Frame") end
+
+-- Daylight UI's tooltip on owner (a title and a line under it), and its hide.
+function Bridge.Tooltip(owner, title, desc) return call("DaylightUI.Widgets.Tooltip", owner, title, desc) end
+function Bridge.HideTooltip() return call("DaylightUI.Widgets.HideTooltip") end
 -- The room the editor keeps clear at the screen's top for its title and banner.
 function Bridge.EditorTop() return Bridge.Resolve("ActionBars.CdmCard.TOP") end
 -- After a write: the live layout follows, then the editor and its card redraw, as

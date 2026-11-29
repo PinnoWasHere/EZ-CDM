@@ -1909,7 +1909,7 @@ Grammar.WORDING = {
         .. "It holds your layout and EZ-CDM's settings, no names.",
     -- The start block beside the editor's tray.
     start = {
-        blank = "EZ-Start Blank", load = "EZ-Load Layout",
+        blank = "EZ-Start Blank", load = "EZ-Load Layout", tour = "Show Tour",
         name = "Name your layout", create = "Create", noName = "Give the layout a name first.",
     },
     -- EZ-CDM's page in its own section under /dui's Plugins (Settings.lua). Labels

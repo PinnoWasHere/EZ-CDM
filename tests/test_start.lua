@@ -120,11 +120,8 @@ end
 T.test("start: the block attaches right of the tray on the editor's open and detaches on close", function()
     local DUI, _, Start, AB = layoutsWorld()
     local Ed = AB.CdmEditor
-    local picked, keep = 0, DUI.InstallerCards.Picker
-    DUI.InstallerCards.Picker = function(...) picked = picked + 1; return keep(...) end
     T.isnil(Start.Frame(), "nothing is built before the editor opens")
     openEditor(AB)
-    DUI.InstallerCards.Picker = keep
     local f = Start.Frame()
     T.truthy(f, "built on the editor's first open")
     T.truthy(Start.Shown(), "shown")
@@ -134,11 +131,9 @@ T.test("start: the block attaches right of the tray on the editor's open and det
     local p, rel, rp, x = f:GetPoint(1)
     T.eq(p, "TOPLEFT"); T.eq(rel, Ed.Tray()); T.eq(rp, "TOPRIGHT", "on the tray's right")
     T.eq(x, DUI.Win.Parts.GAP, "the window parts' gap from it")
-    p, rel, rp = f:GetPoint(2)
-    T.eq(p, "BOTTOMLEFT"); T.eq(rel, Ed.Tray()); T.eq(rp, "BOTTOMRIGHT", "down to the tray's bottom")
+    T.eq(f:GetNumPoints(), 1, "level with the tray's top; its height is set (Start.Refresh)")
     T.eq(Start.side, "right")
     T.eq(f:GetWidth(), Start.W)
-    T.eq(picked, 1, "the cards are Daylight UI's setup guide picker")
     Ed.Close()
     T.falsy(Start.Shown(), "the editor's Done hides it")
     T.falsy(f:IsShown())
@@ -148,21 +143,23 @@ T.test("start: the block attaches right of the tray on the editor's open and det
     noErrors()
 end)
 
-T.test("start: the block matches the tray's height as the tray grows", function()
-    local _, _, Start, AB = layoutsWorld()
+T.test("start: the block matches the tray's height as the tray grows, never under its buttons", function()
+    local DUI, _, Start, AB = layoutsWorld()
     openEditor(AB)
     local tray = AB.CdmEditor.Tray()
     T.truthy(tray:GetHeight() > 0, "the tray has a height: " .. tostring(tray:GetHeight()))
-    T.eq(Start.Frame():GetHeight(), tray:GetHeight(), "the tray's height")
-    -- More spells on the tray: it grows on the next draw, and the block with it.
-    tray:SetHeight(tray:GetHeight() + 34)
-    AB.CdmEditor.Draw()
-    T.eq(Start.Frame():GetHeight(), tray:GetHeight(), "follows the tray's draw")
+    local need = 2 * DUI.Win.Parts.GAP + Start.Parts().picker:GetHeight()
+    T.truthy(tray:GetHeight() < need, "a one-row tray is shorter than the three buttons")
+    T.eq(Start.Frame():GetHeight(), need, "so the block takes the buttons' height")
+    -- More spells on the tray: it grows past the buttons, and the block with it.
+    tray:SetHeight(need + 34)
+    Start.Refresh()
+    T.eq(Start.Frame():GetHeight(), need + 34, "follows the tray")
     noErrors()
 end)
 
-T.test("start: the two compact cards are stacked at the block's top", function()
-    local DUI, _, Start, AB = layoutsWorld()
+T.test("start: three Daylight UI buttons stacked at the block's top, as the drawer's", function()
+    local DUI, ns, Start, AB = layoutsWorld()
     openEditor(AB)
     local f, tray = Start.Frame(), AB.CdmEditor.Tray()
     local picker = Start.Parts().picker
@@ -170,24 +167,45 @@ T.test("start: the two compact cards are stacked at the block's top", function()
     T.truthy(picker:IsShown())
     T.falsy(Start.Parts().list:IsShown(), "no list yet")
     T.falsy(Start.Parts().name:IsShown(), "no name box yet")
-    T.eq(stub.Text(cards.blank.label), "EZ-Start Blank")
-    T.eq(stub.Text(cards.load.label), "EZ-Load Layout")
-    T.deq(cards.blank.tooltip, { "EZ-Start Blank", Start.SUBS.blank }, "the card's tooltip says what it does")
-    T.deq(cards.load.tooltip, { "EZ-Load Layout", Start.SUBS.load })
-    T.falsy(cards.blank.selected or cards.load.selected, "neither card is ticked")
-    local _, _, _, x1, y1 = cards.blank:GetPoint(1)
-    local _, _, _, x2, y2 = cards.load:GetPoint(1)
-    T.eq(x1, x2, "one column")
-    T.eq(y1, 0, "EZ-Start Blank on top")
-    T.eq(y2, -(cards.blank:GetHeight() + DUI.InstallerCards.GAP), "EZ-Load Layout under it, the picker's own gap")
-    T.eq(cards.blank:GetHeight(), Start.CARD_H, "compact")
-    T.eq(cards.load:GetHeight(), Start.CARD_H)
-    T.truthy(Start.CARD_H <= 64, "at most the picker's own card height")
+    T.eq(stub.Text(cards.blank.text), "EZ-Start Blank")
+    T.eq(stub.Text(cards.load.text), "EZ-Load Layout")
+    T.eq(stub.Text(cards.tour.text), "Show Tour")
+    T.truthy(cards.blank.FitWidth, "API.Button")
+    -- Each one's tooltip is Daylight UI's, saying what it does.
+    local got
+    local keep = DUI.Widgets.Tooltip
+    DUI.Widgets.Tooltip = function(_, title, desc) got = { title, desc } end
+    stub.MouseEnter(cards.blank)
+    DUI.Widgets.Tooltip = keep
+    stub.MouseLeave(cards.blank)
+    T.deq(got, { "EZ-Start Blank", Start.SUBS.blank })
+    local prev
+    for _, k in ipairs({ "blank", "load", "tour" }) do
+        local b = cards[k]
+        T.eq(b:GetHeight(), Start.CARD_H, k .. ": Daylight UI's button height")
+        T.eq(b:GetWidth(), Start.W - 2 * DUI.Win.EDGE, k .. ": the block's width")
+        local _, rel, _, x, y = b:GetPoint(1)
+        if prev then
+            T.eq(rel, prev, k .. ": under the one before")
+            T.eq(y, -DUI.Win.Parts.GAP, k .. ": a gap apart")
+        else
+            T.eq(y, 0, k .. ": on top")
+        end
+        T.eq(x, 0)
+        prev = b
+    end
+    -- Show Tour runs the tour again.
+    local ran = 0
+    local replay = ns.Tour.Replay
+    ns.Tour.Replay = function() ran = ran + 1 end
+    cards.tour:Click()
+    ns.Tour.Replay = replay
+    T.eq(ran, 1, "Show Tour replays the tour")
     local p, rel, rp, _, y = picker:GetPoint(1)
     T.eq(p, "TOPLEFT"); T.eq(rel, f); T.eq(rp, "TOPLEFT")
     T.eq(y, -DUI.Win.Parts.GAP, "at the block's top")
-    T.truthy(DUI.Win.Parts.GAP + picker:GetHeight() < tray:GetHeight(), "room to spare under them")
-    T.eq(f:GetHeight(), tray:GetHeight(), "the block keeps the tray's height")
+    T.eq(f:GetHeight(), math.max(tray:GetHeight(), 2 * DUI.Win.Parts.GAP + picker:GetHeight()),
+        "the tray's height, or the buttons' when taller")
     noErrors()
 end)
 

@@ -22,19 +22,20 @@ Start.W = 240
 Start.COMBAT_LINE = "EZ-CDM: you're in combat. Open it after the fight."
 Start.REFUSED_LINE = "EZ-CDM: Daylight UI didn't take that layout."
 
-Start.CARDS = { "blank", "load" }
-Start.LABELS = { blank = WORDS.blank, load = WORDS.load }
+Start.CARDS = { "blank", "load", "tour" }
+Start.LABELS = { blank = WORDS.blank, load = WORDS.load, tour = WORDS.tour }
 Start.SUBS = {
     blank = "A new empty layout for this talent set.",
     load = "Pick one of your class's layouts.",
+    tour = "Walk through the editor again.",
 }
 Start.BACK = "Back"
 Start.COPY = "Work on a copy"
 Start.EMPTY = "Your class has no layouts yet."
 Start.IN_USE = "In use"
 
--- A card's height: compact, under the setup guide's own 64.
-Start.CARD_H = 32
+-- A button's height: Daylight UI's own (Options/Widgets.lua W.Button), as the drawer's.
+Start.CARD_H = 24
 
 local blk          -- the block, built on the editor's first open
 local on = false   -- attached to an open editor
@@ -203,19 +204,30 @@ local function build()
     blk:SetWidth(Start.W)
     Bridge.Shell(blk, {})
     local edge = Bridge.Edge()
-    -- The cards at their own compact height, stacked at the block's top.
-    parts.picker = Bridge.Picker(blk, {
-        keys = Start.CARDS, width = Start.W - 2 * edge, cols = 1, height = Start.CARD_H,
-        label = function(k) return Start.LABELS[k] end,
-        get = function() return nil end,
-        set = function(k)
+    -- Daylight UI's buttons, as the drawer's, stacked at the block's top. Each one's
+    -- tooltip says what it does.
+    local picker = CreateFrame("Frame", nil, blk)
+    picker.cards = {}
+    local width, prev = Start.W - 2 * edge, nil
+    for _, k in ipairs(Start.CARDS) do
+        local b = API.Button(picker, Start.LABELS[k], Start.CARD_H)
+        b:SetWidth(width)
+        if prev then b:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, -pad())
+        else b:SetPoint("TOPLEFT", picker, "TOPLEFT", 0, 0) end
+        b:SetScript("OnClick", function()
             lift()
-            if k == "blank" then Start.ShowName(true) else Start.ShowLoad(true) end
-        end,
-    })
-    parts.picker:SetPoint("TOPLEFT", blk, "TOPLEFT", edge, -pad())
-    -- The card's tooltip says what each one does.
-    for _, k in ipairs(Start.CARDS) do parts.picker.cards[k].tooltip = { Start.LABELS[k], Start.SUBS[k] } end
+            if k == "blank" then Start.ShowName(true)
+            elseif k == "load" then Start.ShowLoad(true)
+            else ns.Tour.Replay() end
+        end)
+        b:HookScript("OnEnter", function(self) Bridge.Tooltip(self, Start.LABELS[k], Start.SUBS[k]) end)
+        b:HookScript("OnLeave", function() Bridge.HideTooltip() end)
+        picker.cards[k] = b
+        prev = b
+    end
+    picker:SetSize(width, #Start.CARDS * Start.CARD_H + (#Start.CARDS - 1) * pad())
+    picker:SetPoint("TOPLEFT", blk, "TOPLEFT", edge, -pad())
+    parts.picker = picker
     buildList()
     buildName()
     blk:Hide()
@@ -235,13 +247,8 @@ local function place()
         right = tr + gap + Start.W <= oright or tl - gap - Start.W < ol
     end
     blk:ClearAllPoints()
-    if right then
-        blk:SetPoint("TOPLEFT", tray, "TOPRIGHT", gap, 0)
-        blk:SetPoint("BOTTOMLEFT", tray, "BOTTOMRIGHT", gap, 0)
-    else
-        blk:SetPoint("TOPRIGHT", tray, "TOPLEFT", -gap, 0)
-        blk:SetPoint("BOTTOMRIGHT", tray, "BOTTOMLEFT", -gap, 0)
-    end
+    if right then blk:SetPoint("TOPLEFT", tray, "TOPRIGHT", gap, 0)
+    else blk:SetPoint("TOPRIGHT", tray, "TOPLEFT", -gap, 0) end
     Start.side = right and "right" or "left"
 end
 
@@ -271,7 +278,9 @@ end
 function Start.Refresh()
     if not (on and blk) then return end
     if not Bridge.EditorOpen() then return Start.Detach() end
-    blk:SetHeight(Bridge.EditorTray():GetHeight() or 0)
+    -- The tray's height, or taller when its buttons need more room.
+    local need = pad() + (parts.picker:GetHeight() or 0) + pad()
+    blk:SetHeight(math.max(Bridge.EditorTray():GetHeight() or 0, need))
     place()
     parts.picker:SetShown(mode == nil)
     parts.list:SetShown(mode == "load")
