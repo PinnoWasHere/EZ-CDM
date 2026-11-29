@@ -1717,9 +1717,6 @@ Grammar.WORDING = {
     fillSources = { power = "my %s", time = "remaining time" },
     fillShapes = { bar = "thin bar" },
     fillDirs = { drain = "down", rise = "up" },
-    -- A fill's color that shifts with the amount (Looks.FILL_SHIFT): Daylight UI's health
-    -- gradient, green with much left and red with little.
-    fillShift = "a color that shifts with the amount",
     fillNever = { hidden = "the game hides this buff's timer in a fight", untimed = "it never wears off",
                   target = "its timer is one per spell, not per target" },
     -- A flare line's picks, in its Options row: Daylight UI's Proc Alerts
@@ -1765,8 +1762,6 @@ Grammar.WORDING = {
     },
     where = { any = "anywhere", instance = "only in dungeons and raids", world = "only in the open world" },
     form = "hide it while I'm in %s",
-    -- The one see-through amount a spell has (cdAlpha), as a percent.
-    amount = "when see-through, show it at %s",
     -- Each EZ-CDM condition as an "and" clause, after "and"; %s is the power name
     -- and # the condition's number.
     clauses = {},
@@ -1788,11 +1783,10 @@ Grammar.WORDING = {
     grayOwned = "EZ-CDM draws this gray, along with its own gray lines.",
     colorOwned = "EZ-CDM's gray lines decide when it turns gray.",
     andWord = "and",
-    -- The "and …" blank, a clause's strip chip that takes it out, and the strip's
-    -- chip for advanced words (Settings "more"). addAction is the blank after a line's
-    -- last action, which adds another.
-    addClause = "and …",
-    addAction = "and …",
+    -- The link at the end of a line's Options row, and its panel's two tabs: another
+    -- condition, or another action on the line.
+    addAnd = "+ and",
+    andTabs = { condition = "a condition", action = "another action" },
     -- Why an action can't join a line (Grammar.LineActions), after neverPart's
     -- 'Not "%s": '. neverAction: %s is an action the line has, then the one refused.
     -- neverSecret: %s is the line's part the game hides in a fight. neverOther: %s is
@@ -1856,10 +1850,10 @@ Grammar.WORDING = {
         lead = "Alert", icon = "Icon",
     },
     optionColors = { accent = "accent", pick = "a pick", shift = "changes as it runs out" },
-    -- A glow line's own style in the drawer: "with a Comet" (%s is its name), or with
-    -- none, "with the spell's style" (%s is pieceStyle).
-    lineStyle = "with a %s",
-    lineStyleNone = "with %s",
+    -- Between two Options picks, and a color's choice that opens Daylight UI's picker.
+    optionsGap = " · ",
+    pickColor = "pick…",
+    -- A glow line with no style of its own uses the spell's.
     pieceStyle = "the spell's style",
     -- The almost-ready numbers: their seconds, and Daylight UI's own color on its chip.
     lastSeconds = "for the last",
@@ -1876,10 +1870,9 @@ Grammar.WORDING = {
     reloadAsk = "EZ-CDM: /reload to light the new glow.",
     reloadYes = "Reload",
     reloadLater = "Later",
-    -- The fall-off lead after "When it's about to fall off" (%s is its seconds), and
-    -- with no lead, when Daylight UI's own timing stands (%s is daylightTiming).
+    -- The fall-off lead as words (%s is its seconds), and with none, Daylight UI's own
+    -- timing.
     lead = "(%s before)",
-    leadNone = "(%s)",
     daylightTiming = "Daylight's timing",
     -- Under the first "When it's about to fall off" line: own on every piece, early
     -- where Daylight UI's aura holder draws it or EZ-CDM has a rule (a lead or a

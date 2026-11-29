@@ -5,10 +5,12 @@ local _, ns = ...
 -- columns (Grammar.PanelGroups) and a search box under them. Typing swaps the
 -- columns for the matches (Grammar.Find), plain names only. A pick, Escape or a
 -- press outside closes it. The drawer owns what is open (Drawer slot); the panel
--- only draws it and hands back the pick.
+-- only draws it and hands back the pick. A "+ and" panel has two tabs over its
+-- columns, a condition or another action, and a tab's click hands back its key.
 --
 -- Built from Daylight UI's own menu parts through ns.Bridge: its shell, heading
--- rows, slide-in, Escape handling and sounds, and API.Input for the search box.
+-- rows, slide-in, Escape handling and sounds, its text tabs, and API.Input for the
+-- search box.
 -- The columns and the rows' hover band are EZ-CDM's own (look sheet, Owner-approved
 -- additions, 2026-11-28 Moment panel).
 
@@ -27,7 +29,8 @@ Panel.HINT = "Or type what you mean"
 Panel.NONE = "Nothing matches that."
 
 local f      -- the panel, built on its first open
-local shown  -- what it shows: { id, word, keys, current, kind, moment, foot, notes, onPick, onDismiss }
+local shown  -- what it shows: { id, word, keys, current, kind, moment, foot, notes, tabs, tab, onTab,
+             -- onPick, onDismiss }
 local held   -- the link whose underline is held while the panel is open
 local quiet  -- the search box is being cleared by the panel, not typed in
 
@@ -110,7 +113,7 @@ local function build(parent)
     f = CreateFrame("Frame", nil, parent)
     f:EnableMouse(true)
     Bridge.Shell(f, {})
-    f.rows, f.heads, f.notes = {}, {}, {}
+    f.rows, f.heads, f.notes, f.tabs = {}, {}, {}, {}
     f.none = API.Text(f, "small", "LEFT")
     f.search = API.Input(f, { search = true, hint = Panel.HINT, onChange = function(text)
         if quiet or not shown then return end
@@ -145,11 +148,11 @@ end
 
 -- The pooled parts, all hidden.
 local function reset()
-    for _, list in ipairs({ f.rows, f.heads, f.notes }) do
+    for _, list in ipairs({ f.rows, f.heads, f.notes, f.tabs }) do
         for _, x in ipairs(list) do x:Hide() end
     end
     f.none:Hide()
-    f.n = { rows = 0, heads = 0, notes = 0 }
+    f.n = { rows = 0, heads = 0, notes = 0, tabs = 0 }
 end
 
 local function nextRow()
@@ -182,6 +185,20 @@ local function nextNote()
         f.notes[f.n.notes] = t
     end
     return t
+end
+
+local function nextTab()
+    f.n.tabs = f.n.tabs + 1
+    local b = f.tabs[f.n.tabs]
+    if not b then
+        b = Bridge.Tab(f, "")
+        b:SetScript("OnClick", function(self)
+            local s = shown
+            if s and s.onTab and s.tab ~= self.key then s.onTab(self.key) end
+        end)
+        f.tabs[f.n.tabs] = b
+    end
+    return b
 end
 
 local function paint(fs, color)
@@ -286,6 +303,24 @@ function Panel.Fill()
     local width = f:GetWidth() or 0
     local inner = width - 2 * edge
     local y = -edge
+    -- The tabs, left to right; one with nothing to offer is dimmed.
+    if shown.tabs then
+        local x, tall = edge, 0
+        for _, t in ipairs(shown.tabs) do
+            local b = nextTab()
+            b.key = t.key
+            b.text:SetText(t.text)
+            b.FitWidth(2 * pad())
+            b.SetOff(t.off == true)
+            b.Pick(t.key == shown.tab)
+            b:ClearAllPoints()
+            b:SetPoint("TOPLEFT", f, "TOPLEFT", x, y)
+            b:Show()
+            x = x + (b:GetWidth() or 0) + gap
+            tall = math.max(tall, b:GetHeight() or 0)
+        end
+        y = y - tall - gap
+    end
     local query = shown.query or ""
     if query:find("%S") then
         -- The matches, one under another, plain names only.
@@ -393,7 +428,8 @@ end
 -- it again when it is open on the same word. s: id, word ("moment", "condition" or
 -- "action"), keys, current, kind, moment (an action's), names (a choice's own
 -- name), foot (keys under the columns), notes ({ text, key } for a choice the word
--- can't take), onPick(k), onDismiss().
+-- can't take), tabs ({ key, text, off }) with tab (the one picked) and onTab(key),
+-- onPick(k), onDismiss().
 function Panel.Show(anchor, host, s)
     if not f then build(Bridge.EditorOverlay() or UIParent) end
     local fresh = not (f:IsShown() and shown and shown.id == s.id)
@@ -455,5 +491,7 @@ function Panel.Rows() return list("rows") end
 function Panel.Heads() return list("heads") end
 -- The notes shown now, each with the .key of the choice it is about.
 function Panel.Notes() return list("notes") end
+-- The tabs shown now, each with its .key.
+function Panel.Tabs() return list("tabs") end
 -- The search's keys, while typing; nil while the columns show.
 function Panel.Matches() return Panel.IsOpen() and f.matches or nil end

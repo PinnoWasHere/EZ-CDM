@@ -282,14 +282,28 @@ local function sentences(Drawer)
     return out
 end
 
+-- Line i's Options row, or nil.
+local function optionsOf(Drawer, i)
+    local b = sentences(Drawer)[i]
+    for _, o in ipairs(Drawer.Parts().bodyStack.pieces) do
+        if b and o:IsShown() and o.options == b.line then return o end
+    end
+end
+
+-- Line i's word of a kind, in its sentence or its Options row ("and" is "+ and").
 local function wordOf(Drawer, i, kind)
     local b = sentences(Drawer)[i]
     for _, t in ipairs(b and b.tokens or {}) do
         if t.piece and t.piece.word == kind then return t end
     end
+    local o = optionsOf(Drawer, i)
+    for _, t in ipairs(o and o.tokens or {}) do
+        if t.piece and t.piece.word == kind then return t end
+    end
 end
 
-local function strip(Drawer)
+local strip
+strip = function(Drawer)
     local out = { keys = {}, chip = {} }
     for _, b in ipairs(Drawer.Parts().stripStack.pieces) do
         if b:IsShown() and b.tokens and b.choices then
@@ -306,6 +320,38 @@ local function strip(Drawer)
     end
     return out
 end
+
+-- An Options value's choices are in Daylight UI's menu, while it is open.
+local stripOnly = strip
+strip = function(Drawer)
+    local out = stripOnly(Drawer)
+    local W = DaylightUI.Widgets
+    if W.menuOwner then
+        for i = 1, W.MENU_MAX_ROWS do
+            local r = W.MenuRow(i)
+            if r and r:IsShown() and r.key ~= nil then
+                out.keys[#out.keys + 1] = tostring(r.key)
+                out.chip[r.key] = r
+            end
+        end
+    end
+    return out
+end
+
+-- Line i's Options row as words, without its "+ and".
+local function optionsText(Drawer, i)
+    local o = optionsOf(Drawer, i)
+    return o and (o.said:gsub("%s*%+ and$", "")) or nil
+end
+
+-- Types text in the Options box that has the keyboard, and presses away (a commit).
+local function typeBox(text)
+    local box = stub.focus
+    T.truthy(box and box.piece and box.piece.box, "an Options box has the keyboard")
+    box:SetText(text)
+    box:ClearFocus()
+end
+
 
 local function notes(Drawer, field)
     local n = 0
@@ -324,7 +370,8 @@ T.test("flare drawer: picked as an action, it says Proc Alerts' own picks in wor
     T.eq(strip(Drawer).chip.flare.group, "effects", "in the Effects column")
     strip(Drawer).chip.flare:Click()
     T.deq(ns.Conditions.Rule(key), { notUsable = { flare = true } }, "written at once, nothing picked")
-    T.eq(sentences(Drawer)[1].said, "When it can't be used, flare around me (Sunrise, Pulse, Proc Alerts' sound).")
+    T.eq(sentences(Drawer)[1].said, "When it can't be used, flare around me.")
+    T.eq(optionsText(Drawer, 1), "Flare: Sunrise · Moves: Pulse · Sound: Proc Alerts' sound", "Proc Alerts' own picks")
     noErrors()
 end)
 
@@ -348,7 +395,8 @@ T.test("flare drawer: the twelve designs, the six animations and the sounds, eac
     T.truthy(any and values[any], "Daylight UI's alert list")
     s.chip.none:Click()
     T.deq(ns.Conditions.Rule(key), { notUsable = { flare = { value = { design = "crown", anim = "impact", sound = "none" } } } })
-    T.eq(sentences(Drawer)[1].said, "When it can't be used, flare around me (Crown, Impact, None).")
+    T.eq(sentences(Drawer)[1].said, "When it can't be used, flare around me.")
+    T.eq(optionsText(Drawer, 1), "Flare: Crown · Moves: Impact · Sound: None")
     -- Back to Proc Alerts' own: left out of the value.
     wordOf(Drawer, 1, "design"):Click()
     strip(Drawer).chip.sun:Click()
@@ -363,7 +411,7 @@ end)
 T.test("flare drawer: Strike is offered only where Daylight UI's Proc Alerts has it", function()
     local _, ns, AB, key = world({ L("unusable", "flare", { anim = "strike" }) })
     local Drawer = editor(ns, AB, key)
-    T.eq(sentences(Drawer)[1].said, "When it can't be used, flare around me (Sunrise, Strike, Proc Alerts' sound).")
+    T.eq(optionsText(Drawer, 1), "Flare: Sunrise · Moves: Strike · Sound: Proc Alerts' sound")
     wordOf(Drawer, 1, "anim"):Click()
     T.eq(strip(Drawer).keys[1], "strike")
     AB.CdmEditor.Close(); stub.RunTimers()
@@ -373,7 +421,7 @@ T.test("flare drawer: Strike is offered only where Daylight UI's Proc Alerts has
     Drawer = editor(ns, AB, key)
     wordOf(Drawer, 1, "anim"):Click()
     T.eq(table.concat(strip(Drawer).keys, " "), "breathe pulse impact flash still", "not offered")
-    T.eq(sentences(Drawer)[1].said, "When it can't be used, flare around me (Sunrise, Strike, Proc Alerts' sound).",
+    T.eq(optionsText(Drawer, 1), "Flare: Sunrise · Moves: Strike · Sound: Proc Alerts' sound",
         "a saved Strike still reads as saved")
     stub.procs.Data.ANIMS.strike = strike
     noErrors()

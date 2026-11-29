@@ -71,10 +71,18 @@ local function sentences(Drawer)
     return out
 end
 
+-- Line i's word of a kind, in its sentence or its Options row ("and" is "+ and").
 local function wordOf(Drawer, i, kind)
     local b = sentences(Drawer)[i]
     for _, t in ipairs(b and b.tokens or {}) do
         if t.piece and t.piece.word == kind then return t end
+    end
+    for _, o in ipairs(Drawer.Parts().bodyStack.pieces) do
+        if b and o:IsShown() and o.options == b.line then
+            for _, t in ipairs(o.tokens or {}) do
+                if t.piece and t.piece.word == kind then return t end
+            end
+        end
     end
 end
 
@@ -166,13 +174,13 @@ T.test("panel: an action opens Effects, Icon and Alerts; a condition its three g
     for _, r in ipairs(P.Rows()) do
         T.eq(stub.Text(r.text), G.PanelName("action", r.key, nil, nil, "ready"), r.key)
     end
-    -- The and … blank: conditions, with "remove" left for a clause of its own.
+    -- "+ and" opens on a condition, with "remove" left for a clause of its own.
     wordOf(Drawer, 1, "and"):Click()
     T.eq(P.Id(), "line:1:and")
     def = Drawer.Slot()
-
+    T.eq(def.tab, "condition")
     keys = rows(P)
-    T.eq(#keys, #def.keys, "every condition once")
+    T.eq(#keys, #def.tabs.condition.keys, "every condition once")
     for key, n in pairs(count(keys)) do T.eq(n, 1, key .. " once") end
     for _, r in ipairs(P.Rows()) do
         T.eq(r.group, G.GroupOf("condition", r.key), r.key .. " in its moment's group")
@@ -475,5 +483,84 @@ T.test("panel held word: a blank's chip stays lit while its panel is open", func
     T.truthy(blank.on, "lit while its panel is open")
     T.truthy(Drawer.Panel().IsOpen())
     T.isnil(Drawer.Panel().Held(), "a chip has no underline to hold")
+    noErrors()
+end)
+
+-- ---------------------------------------------------------------------
+-- "+ and": its two tabs (ui2-lines)
+-- ---------------------------------------------------------------------
+
+T.test("panel + and: Daylight UI's two tabs, a condition and another action, each its own columns", function()
+    local DUI, ns, Drawer, _, k = world()
+    local G, P = ns.Grammar, Drawer.Panel()
+    local made = 0
+    local keepTab = DUI.Widgets.Tab
+    DUI.Widgets.Tab = function(...) made = made + 1; return keepTab(...) end
+    local plus = wordOf(Drawer, 1, "and")
+    T.eq(stub.Text(plus.text), "+ and")
+    plus:Click()
+    DUI.Widgets.Tab = keepTab
+    T.truthy(made >= 2, "Daylight UI's W.Tab made them")
+    local tabs = P.Tabs()
+    T.eq(#tabs, 2, "two tabs")
+    T.eq(stub.Text(tabs[1].text), "a condition")
+    T.eq(stub.Text(tabs[2].text), "another action")
+    T.truthy(tabs[1].picked and not tabs[2].picked, "it opens on a condition")
+    T.eq(P.Held(), plus, "+ and's underline held")
+    local _, _, _, _, tabY = tabs[1]:GetPoint(1)
+    for _, h in ipairs(P.Heads()) do
+        local _, _, _, _, y = h:GetPoint(1)
+        T.truthy(y < tabY, "the columns sit under the tabs")
+    end
+    local condKeys = Drawer.Slot().tabs.condition.keys
+    T.eq(#P.Rows(), #condKeys, "the conditions the line may take")
+    -- Another action: the action groups, the actions that may join the line.
+    tabs[2]:Click()
+    T.truthy(P.IsOpen(), "a tab's click keeps the panel")
+    T.eq(Drawer.Slot().tab, "action")
+    T.truthy(P.Tabs()[2].picked and not P.Tabs()[1].picked)
+    local heads = {}
+    for _, h in ipairs(P.Heads()) do heads[#heads + 1] = h.group end
+    T.eq(heads[1], "effects", "the action groups")
+    local want = G.LineActions(G.Kind(k.clap), { ns.Draft.Rules(k.clap).lines[1] }, ns.Draft.Rules(k.clap).lines)
+    T.eq(#P.Rows(), #want, "the actions that may join it")
+    -- The search follows the tab.
+    P.Search():SetText("pulse")
+    local hit
+    for _, r in ipairs(P.Rows()) do if r.key == "pulse" then hit = r end end
+    T.truthy(hit, "found on this tab")
+    hit:Click()
+    T.falsy(P.IsOpen(), "a pick closes it")
+    T.eq(sentences(Drawer)[1].said, "When ready, glow and pulse.", "the action joins the line")
+    -- Back to the condition tab, a pick adds a clause to every action of the line.
+    wordOf(Drawer, 1, "and"):Click()
+    T.eq(Drawer.Slot().tab, "condition", "a fresh open starts on a condition")
+    local row
+    for _, r in ipairs(P.Rows()) do if r.key == "formBattle" then row = r end end
+    T.truthy(row, "Battle Stance offered")
+    row:Click()
+    local said = sentences(Drawer)[1].said
+    T.truthy(said:find("^When ready and ") and said:find(", glow and pulse%.$"), said)
+    local n = 0
+    for _, l in ipairs(ns.Draft.Rules(k.clap).lines) do
+        if l.clauses and l.clauses[1] and l.clauses[1].cond == "formBattle" then n = n + 1 end
+    end
+    T.eq(n, 2, "on both actions' lines")
+    noErrors()
+end)
+
+T.test("panel + and: a tab with nothing to offer is dimmed", function()
+    local _, _, Drawer = world()
+    local P = Drawer.Panel()
+    -- While on cooldown, fade.
+    wordOf(Drawer, 2, "and"):Click()
+    local def = Drawer.Slot()
+    T.truthy(def, "+ and opens")
+    local tabs = P.Tabs()
+    T.eq(#tabs, 2)
+    for i, key in ipairs({ "condition", "action" }) do
+        T.eq(tabs[i].off == true, def.tabs[key].off == true, key .. ": dimmed only with nothing to offer")
+    end
+    if def.tabs.condition.off then T.eq(def.tab, "action", "it opens on the tab that has choices") end
     noErrors()
 end)

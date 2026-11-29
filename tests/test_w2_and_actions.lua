@@ -442,17 +442,28 @@ local function sentences(Drawer)
 end
 
 -- Line i's words of a kind, in order.
+-- Line i's Options row, or nil.
+local function optionsOf(Drawer, i)
+    local b = sentences(Drawer)[i]
+    for _, o in ipairs(Drawer.Parts().bodyStack.pieces) do
+        if b and o:IsShown() and o.options == b.line then return o end
+    end
+end
+
+-- Line i's words of a kind, in its sentence, then its Options row ("and" is "+ and").
 local function wordsOf(Drawer, i, kind)
     local out = {}
-    local b = sentences(Drawer)[i]
-    for _, t in ipairs(b and b.tokens or {}) do
-        if t.piece and t.piece.word == kind then out[#out + 1] = t end
+    for _, b in ipairs({ sentences(Drawer)[i] or {}, optionsOf(Drawer, i) or {} }) do
+        for _, t in ipairs(b.tokens or {}) do
+            if t.piece and t.piece.word == kind then out[#out + 1] = t end
+        end
     end
     return out
 end
 local function wordOf(Drawer, i, kind) return wordsOf(Drawer, i, kind)[1] end
 
-local function strip(Drawer)
+local strip
+strip = function(Drawer)
     local out = { keys = {}, chip = {}, never = {} }
     for _, b in ipairs(Drawer.Parts().stripStack.pieces) do
         if b:IsShown() then
@@ -477,30 +488,70 @@ local function strip(Drawer)
     return out
 end
 
-T.test("drawer: and … after the last action adds one; the strip says why for the rest", function()
+-- An Options value's choices are in Daylight UI's menu, while it is open.
+local stripOnly = strip
+strip = function(Drawer)
+    local out = stripOnly(Drawer)
+    local W = DaylightUI.Widgets
+    if W.menuOwner then
+        for i = 1, W.MENU_MAX_ROWS do
+            local r = W.MenuRow(i)
+            if r and r:IsShown() and r.key ~= nil then
+                out.keys[#out.keys + 1] = tostring(r.key)
+                out.chip[r.key] = r
+            end
+        end
+    end
+    return out
+end
+
+-- Line i's Options row as words, without its "+ and".
+local function optionsText(Drawer, i)
+    local o = optionsOf(Drawer, i)
+    return o and (o.said:gsub("%s*%+ and$", "")) or nil
+end
+
+-- Types text in the Options box that has the keyboard, and presses away (a commit).
+local function typeBox(text)
+    local box = stub.focus
+    T.truthy(box and box.piece and box.piece.box, "an Options box has the keyboard")
+    box:SetText(text)
+    box:ClearFocus()
+end
+
+
+-- Opens line i's "+ and" on its another action tab.
+local function anotherAction(Drawer, i)
+    wordOf(Drawer, i, "and"):Click()
+    local tab = Drawer.Panel().Tabs()[2]
+    T.eq(tab.key, "action", "the second tab is another action")
+    if not tab.picked then tab:Click() end
+end
+
+T.test("drawer: + and, another action, adds one; the panel says why for the rest", function()
     local _, ns, AB, key = world({ L("blocked", "glow") })
     local Drawer = editor(ns, AB, key)
     local G = ns.Grammar
     T.eq(#sentences(Drawer), 1)
-    local also = wordOf(Drawer, 1, "also")
-    T.truthy(also, "an and … chip after the action")
-    T.eq(stub.Text(also.text), G.WORDING.addAction)
-    T.truthy(also.SetOn, "a blank: Daylight UI's chip")
-    T.falsy(sentences(Drawer)[1].said:find("and …", 1, true), "the chip isn't part of what it says")
-    local tokens = sentences(Drawer)[1].tokens
-    T.eq(tokens[#tokens - 1].piece.word, "also", "after the last action, before the stop")
-    also:Click()
+    local plus = wordOf(Drawer, 1, "and")
+    T.truthy(plus, "+ and on the line")
+    T.eq(stub.Text(plus.text), G.WORDING.addAnd)
+    T.truthy(plus.SetLabel, "Daylight UI's link")
+    T.falsy(sentences(Drawer)[1].said:find("and", 1, true), "it isn't part of what the sentence says")
+    local o = optionsOf(Drawer, 1)
+    T.eq(o.tokens[#o.tokens], plus, "at the end of the line's Options row")
+    anotherAction(Drawer, 1)
     local s = strip(Drawer)
-    T.eq(Drawer.Panel().Id(), "line:1:also", "the and … chip opens the panel")
+    T.eq(Drawer.Panel().Id(), "line:1:and", "+ and opens the panel")
     T.falsy(has(s.keys, "glow"), "not the action it has")
     T.truthy(has(s.keys, "pulse") and has(s.keys, "gray"), table.concat(s.keys, " "))
     s.chip.gray:Click()
     T.deq(ns.Conditions.Rule(key), { cantCast = { glow = true, gray = true } }, "written at once")
     T.eq(#sentences(Drawer), 1, "still one line")
-    T.eq(sentences(Drawer)[1].said, "When not ready, glow with the spell's style in the accent color and turn gray.")
+    T.eq(sentences(Drawer)[1].said, "When not ready, glow and turn gray.")
     -- Opened again, the panel refuses the swap beside the gray.
     T.isnil(Drawer.Slot(), "the pick closed the panel")
-    wordOf(Drawer, 1, "also"):Click()
+    anotherAction(Drawer, 1)
     s = strip(Drawer)
     T.truthy(s.never.swap, "the swap is refused")
     T.truthy(s.never.swap:find("turn gray and swap the icon at once", 1, true), s.never.swap)
@@ -514,11 +565,20 @@ T.test("drawer: three actions read naturally, fit the drawer's width, and take n
     local G = ns.Grammar
     local b = sentences(Drawer)[1]
     T.eq(#sentences(Drawer), 1)
-    -- The drawer still shows a flare's Options picks inline.
-    local flare = ns.Grammar.Describe(L("blocked", "flare")):match(", (.-)%.$") .. " (Sunrise, Pulse, Proc Alerts' sound)"
-    T.eq(b.said, "When not ready, glow with the spell's style in gold, " .. flare .. ", and pulse in gold.",
+    local flare = ns.Grammar.Describe(L("blocked", "flare")):match(", (.-)%.$")
+    T.eq(b.said, "When not ready, glow, " .. flare .. ", and pulse.",
         "the action words' order: one-shot looks before held ones")
-    T.isnil(wordOf(Drawer, 1, "also"), "three is the most: no and … chip")
+    T.truthy(optionsText(Drawer, 1):find("Flare: Sunrise", 1, true), "each action's picks in its Options row")
+    wordOf(Drawer, 1, "and"):Click()
+    T.truthy(Drawer.Slot().tabs.action.off, "three is the most: another action is dimmed")
+    T.truthy(Drawer.Panel().Tabs()[2].off)
+    wordOf(Drawer, 1, "and"):Click()
+    -- The Options row inside the drawer's width too.
+    local o = optionsOf(Drawer, 1)
+    for _, t in ipairs(o.tokens) do
+        local _, _, _, x = t:GetPoint(1)
+        T.truthy(x + t:GetWidth() <= o:GetWidth() + 0.5, "Options inside the width")
+    end
     T.eq(#wordsOf(Drawer, 1, "action"), 3, "each action its own word")
     -- Every word inside the drawer's width.
     local width = b:GetWidth()
@@ -540,15 +600,14 @@ T.test("drawer: right-click clears one action; the line's other words go to ever
     T.eq(stub.Text(acts[3].text), "pulse")
     acts[3]:Click("RightButton")
     T.deq(ns.Conditions.Rule(key), { cantCast = { glow = true, flash = true } }, "the pulse alone goes")
-    T.eq(sentences(Drawer)[1].said, "When not ready, glow with the spell's style in the accent color and flash once in the accent color.")
+    T.eq(sentences(Drawer)[1].said, "When not ready, glow and flash.")
     -- A clause goes on every action.
     ns.Settings.Set("more", true)
     wordOf(Drawer, 1, "and"):Click()
     strip(Drawer).chip.inCombat:Click()
     local fight = { { cond = "inCombat" } }
     T.deq(ns.Conditions.Rule(key), { cantCast = { glow = { clauses = fight }, flash = { clauses = fight } } })
-    T.eq(sentences(Drawer)[1].said,
-        "When not ready and in combat, glow with the spell's style in the accent color and flash once in the accent color.")
+    T.eq(sentences(Drawer)[1].said, "When not ready and in combat, glow and flash.")
     -- A new moment takes every action that fits it.
     wordOf(Drawer, 1, "moment"):Click()
     strip(Drawer).chip.unusable:Click()
@@ -559,19 +618,20 @@ T.test("drawer: right-click clears one action; the line's other words go to ever
     noErrors()
 end)
 
-T.test("drawer: words or an icon picked after and … wait with their blank open", function()
+T.test("drawer: words picked after + and wait with their box open", function()
     local _, ns, AB, key = world({ L("blocked", "glow") })
     local Drawer = editor(ns, AB, key)
-    wordOf(Drawer, 1, "also"):Click()
+    anotherAction(Drawer, 1)
     strip(Drawer).chip.text:Click()
     T.deq(ns.Conditions.Rule(key), { cantCast = { glow = true } }, "nothing new written yet; the glow stays")
     T.eq(#sentences(Drawer), 1, "the waiting action reads on its line")
-    T.truthy(sentences(Drawer)[1].said:find("and show words type…", 1, true), sentences(Drawer)[1].said)
-    local s = strip(Drawer)
-    T.truthy(s.box, "the words' box opens at once")
-    s.box:SetFocus(); s.box:SetText("Go!"); s.box:ClearFocus()
+    T.eq(sentences(Drawer)[1].said, "When not ready, glow and show words.")
+    local box = wordOf(Drawer, 1, "text")
+    T.truthy(box and box.piece.box and box:HasFocus(), "the Words box opens at once, with the keyboard")
+    typeBox("Go!")
     T.deq(ns.Conditions.Rule(key), { cantCast = { glow = true, text = { value = "Go!" } } })
-    T.eq(sentences(Drawer)[1].said, "When not ready, glow with the spell's style in the accent color and show words \"Go!\".")
+    T.eq(sentences(Drawer)[1].said, "When not ready, glow and show words.")
+    T.truthy(optionsText(Drawer, 1):find("Words: Go!", 1, true), optionsText(Drawer, 1))
     noErrors()
 end)
 

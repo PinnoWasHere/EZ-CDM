@@ -179,22 +179,31 @@ T.test("shift: its words and the drawer's color chip", function()
             if b:IsShown() and b.line then return b end
         end
     end
+    -- The color is in the line's Options row; its value opens Daylight UI's menu.
+    local function options()
+        for _, b in ipairs(Drawer.Parts().bodyStack.pieces) do
+            if b:IsShown() and b.options then return b end
+        end
+    end
     local color
-    for _, t in ipairs(said().tokens) do
+    for _, t in ipairs(options().tokens) do
         if t.piece and t.piece.word == "color" then color = t end
     end
     T.truthy(color, "the color word")
     color:Click()
+    local W = w.DUI.Widgets
+    T.eq(W.menuOwner, color, "Daylight UI's menu")
     local chips = {}
-    for _, b in ipairs(Drawer.Parts().stripStack.pieces) do
-        if b:IsShown() and b.tokens and b.choices then
-            for _, t in ipairs(b.tokens) do chips[#chips + 1] = t.piece.key; chips[t.piece.key] = t end
-        end
+    for i = 1, W.MENU_MAX_ROWS do
+        local r = W.MenuRow(i)
+        if r and r:IsShown() and r.key then chips[#chips + 1] = r.key; chips[r.key] = r end
     end
     T.eq(table.concat(chips, " "), "accent pick shift")
+    T.eq(stub.Text(chips.shift.text), "changes as it runs out")
     chips.shift:Click()
     T.deq(w.ns.Conditions.Rule(key), { cantCast = { fill = { value = { color = "shift" } } } })
-    T.eq(said().said, "When not ready, fill with my mana (thin bar, down) in a color that shifts with the amount.")
+    T.eq(said().said, "When not ready, fill with my mana.")
+    T.eq(options().said, "Fills: down \194\183 Color: changes as it runs out+ and")
     noErrors()
 end)
 

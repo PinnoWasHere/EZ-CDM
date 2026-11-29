@@ -3,15 +3,19 @@ local _, ns = ...
 -- EZ mode inside Daylight UI's own CDM editor: a drawer that slides out of the
 -- editor's spell tray, the same width. A tab on the tray's edge, the info panel's
 -- fold tab, opens and folds it. It follows the piece picked in the editor and shows
--- that spell's sentences. A chosen word is Daylight UI's link in the accent, a
--- blank is its chip. A moment, condition or action word opens the choice panel
--- under it (Panel.lua); a pick there writes the spell at once (Draft.Write) and
--- closes it. Any other word fills the strip at the drawer's bottom with chips for
--- the words that fit; a pick writes the same way, then the editor redraws. The
--- strip stays open on its word, with the new pick lit,
--- until the word is clicked again, another word or spell is picked, a press lands on
--- empty space, or the drawer folds or the editor closes. The drawer comes and goes
--- with the editor (/cdm too),
+-- that spell's lines. Each line is a calm sentence, then a quiet Options row: how it
+-- looks or sounds (Grammar.RowOptions), and "+ and" at its end. A chosen word is
+-- Daylight UI's link in the accent, a blank is its chip. A moment, condition or
+-- action word opens the choice panel under it (Panel.lua), and so does "+ and", with
+-- two tabs: a condition or another action. A pick there writes the spell at once
+-- (Draft.Write) and closes it. An Options value opens its own picker: Daylight UI's
+-- menu, its color or icon picker, or its number or text box in place of the value.
+-- Any other word (a number, a group or form word) fills the strip at the drawer's
+-- bottom with chips for the words that fit; a pick writes the same way, then the
+-- editor redraws. The strip stays open on its word, with the new pick lit, until the
+-- word is clicked again, another word or spell is picked, a press lands on empty
+-- space, or the drawer folds or the editor closes. The drawer comes and goes with
+-- the editor (/cdm too),
 -- through Daylight UI's public hook on the editor's Open, Close, Select, Draw and
 -- EndTrayMove. Every look is Daylight UI's, through ns.Bridge and API.md calls.
 -- Without the info panel loaded, a header row with Daylight UI's chevron folds it.
@@ -39,15 +43,17 @@ Drawer.ADD_FORM = WORDING.addForm
 Drawer.ADD_RECIPE = WORDING.addRecipe
 Drawer.COPY_REPORT = WORDING.copyReport
 
--- The strip's heading per kind of word. "and" is the and … blank's strip.
-Drawer.HEADINGS = setmetatable({ ["and"] = WORDING.headings.clause }, { __index = WORDING.headings })
-Drawer.COLOR_WORDS = { accent = "accent", pick = "pick…" }
--- A fill's color words: the accent, a pick, or one that shifts with the amount.
-Drawer.FILL_COLOR_WORDS = { accent = "accent", pick = "pick…", shift = "shifts with the amount" }
+-- The strip's heading per kind of word.
+Drawer.HEADINGS = WORDING.headings
+-- A color's menu: the accent, Daylight UI's own color (the numbers'), a pick, or
+-- one that changes as it runs out (a fill's).
+Drawer.COLOR_WORDS = { accent = WORDING.optionColors.accent, default = WORDING.daylightColor,
+    pick = WORDING.pickColor, shift = WORDING.optionColors.shift }
 -- The choice that takes a clause out, under the panel's columns.
 Drawer.DROP = "\1drop"
 -- The words whose choices open in the panel, and what Grammar calls them there.
-Drawer.PANEL = { moment = "moment", clause = "condition", ["and"] = "condition", action = "action", also = "action" }
+-- "+ and" opens it on its tab's word.
+Drawer.PANEL = { moment = "moment", clause = "condition", ["and"] = "condition", action = "action" }
 -- A flare's sound word for Proc Alerts' own sound.
 Drawer.FLARE_SOUND = "\1procs"
 
@@ -88,6 +94,9 @@ local anchors = {} -- each drawn word id's link or chip, for the panel to open u
 local stripFor     -- the word id the strip was last drawn for, so its scroll is kept across picks
 local badNumber    -- the number word whose last typed number was out of range
 local focusedFor   -- the number word whose box took the keyboard as it opened
+local typed        -- the Options box open in place of its value: { id, text, bad, focused,
+                   -- resume, current, clean, write }
+local menuUp       -- Daylight UI's menu is open on an Options value
 
 local function pad() return Bridge.Gap() or 0 end
 
@@ -148,13 +157,26 @@ local function measure(text, size)
     return w, math.ceil(h)
 end
 
--- A word's look: "link" a chosen word, "add" a plain link, "chip" a blank.
+-- An Options box: "num" Daylight UI's number box, "words" its text box.
+local BOX = { num = true, words = true }
+
+local function newBox(kind, parent)
+    local b = kind == "num" and API.Input(parent, { numeric = true, maxLetters = 3 })
+        or API.Input(parent, { maxLetters = ns.Conditions.TEXT_MAX })
+    b:SetWidth(b:GetHeight() * (kind == "num" and 3 or 6))
+    return b
+end
+
+-- A word's look: "link" a chosen word, "add" a plain link, "value" an Options value
+-- (a plain link), "chip" a blank, "num" or "words" an Options box.
 local function newWidget(kind, parent)
     if kind == "chip" then return Bridge.Chip(parent, "") end
-    return Bridge.Link(parent, kind == "add" and "small" or "body", kind == "link")
+    if BOX[kind] then return newBox(kind, parent) end
+    return Bridge.Link(parent, (kind == "add" or kind == "value") and "small" or "body", kind == "link")
 end
 
 local function label(w, kind, text)
+    if BOX[kind] then return end
     if kind == "chip" then
         w.text:SetText(text)
         w.FitWidth()
@@ -249,9 +271,12 @@ local function paint(fs, color)
     fs:SetTextColor(c[1], c[2], c[3])
 end
 
+-- Ends an Options box with its text (made further down, with the Options row).
+local finishBox
+
 local function makeWords(parent)
     local b = CreateFrame("Frame", nil, parent)
-    b.pool = { small = {}, body = {}, link = {}, add = {}, chip = {} }
+    b.pool = { small = {}, body = {}, link = {}, add = {}, value = {}, chip = {}, num = {}, words = {} }
     b.remove = Bridge.RemoveButton(b)
     b.remove:SetPoint("TOPRIGHT", b, "TOPRIGHT", 0, 0)
     b.remove:SetScript("OnClick", function()
@@ -268,7 +293,35 @@ local function token(b, bit)
     b.n[key] = b.n[key] + 1
     local t = list[b.n[key]]
     if not t then
-        if p.kind then
+        if BOX[p.kind] then
+            t = newWidget(p.kind, b)
+            -- Enter or a press away commits; Escape writes nothing. A redraw hides the
+            -- box, which takes its focus too; what was typed comes back with it.
+            t:HookScript("OnEditFocusLost", function(self)
+                local e = self.piece and self.piece.box
+                if self.escaped then
+                    self.escaped = nil
+                    return
+                end
+                if not e then return end
+                if not self:IsVisible() then
+                    e.text, e.resume = self:GetText(), true
+                    return
+                end
+                finishBox(e, self:GetText())
+            end)
+            t:SetScript("OnEscapePressed", function(self)
+                local e = self.piece and self.piece.box
+                if self:HasFocus() then
+                    self.escaped = true
+                    self:ClearFocus()
+                end
+                if e and typed == e then
+                    typed = nil
+                    Drawer.Refresh()
+                end
+            end)
+        elseif p.kind then
             t = newWidget(p.kind, b)
             t:SetScript("OnClick", function(self, button)
                 lift()
@@ -308,12 +361,14 @@ local function words(s, pieces, opts)
     for _, list in pairs(b.pool) do
         for _, t in ipairs(list) do t:Hide(); t.piece = nil end
     end
-    b.n = { small = 0, body = 0, link = 0, add = 0, chip = 0 }
+    b.n = { small = 0, body = 0, link = 0, add = 0, value = 0, chip = 0, num = 0, words = 0 }
     b.tokens = {}
     for _, bit in ipairs(bits) do
         local p = bit.piece
         local t = token(b, bit)
-        if p.kind then
+        if BOX[p.kind] then
+            if not t:HasFocus() then t:SetText(p.box.text or "") end
+        elseif p.kind then
             label(t, p.kind, p.text)
             -- A chosen word that has a blank to go back to takes a right-click too.
             if p.onClear then t:RegisterForClicks("LeftButtonUp", "RightButtonUp")
@@ -333,6 +388,13 @@ local function words(s, pieces, opts)
         t:ClearAllPoints()
         t:SetPoint("TOPLEFT", b, "TOPLEFT", bit.x, -(bit.line * (lineH + SPACING) + math.floor((lineH - bit.h) / 2)))
         t:Show()
+        -- A box opens with the keyboard, its text picked, and takes it back after a redraw.
+        if BOX[p.kind] and (not p.box.focused or p.box.resume) then
+            local first = not p.box.focused
+            p.box.focused, p.box.resume = true, nil
+            t:SetFocus()
+            if first then t:HighlightText() end
+        end
         b.tokens[#b.tokens + 1] = t
     end
     -- A control beside the sentence (aside) is not part of what it says.
@@ -342,6 +404,7 @@ local function words(s, pieces, opts)
     end
     b.said = table.concat(said)
     -- A pooled block forgets what it stood for last time.
+    b.options = nil
     b.line, b.group, b.form, b.note, b.notice, b.refusal, b.adds, b.fade, b.shared, b.choices, b.hint, b.default,
         b.groupHead, b.shows, b.style, b.ezGlow, b.ezReload = nil, nil, nil, nil, nil, nil, nil, nil, nil,
         nil, nil, nil, nil, nil, nil, nil, nil
@@ -416,11 +479,32 @@ local function typing()
     end
 end
 
+-- The open Options box, or nil.
+local function typedBox()
+    local t = typed and anchors[typed.id]
+    return t and BOX[t.piece and t.piece.kind] and t or nil
+end
+
 -- A mouse press anywhere decides: over one of EZ-CDM's frames it lifts them,
 -- anywhere else it drops them, so a click on Daylight UI's card brings it back.
 -- A press on empty space, inside the drawer or out, closes the open strip; a
--- number typed in its box is written first.
+-- number typed in its box is written first. A press away from an Options box
+-- commits it, or closes it once it has lost the keyboard. A press while Daylight
+-- UI's menu is open is that menu's pick or close.
 function Drawer.Press()
+    if menuUp then
+        menuUp = false
+        return
+    end
+    local box = typedBox()
+    if typed and not (box and box:IsMouseOver()) then
+        if box and box:HasFocus() then
+            box:ClearFocus()
+        else
+            typed = nil
+            Drawer.Refresh()
+        end
+    end
     local inside = false
     for _, f in pairs(frames()) do
         if f:IsVisible() and f:IsMouseOver() then inside = true end
@@ -874,75 +958,6 @@ local function numberStrip(s, def)
     return b
 end
 
--- The words strip: Daylight UI's text box, and how many letters fit under it.
-local function makeText(parent)
-    local b = CreateFrame("Frame", nil, parent)
-    b.box = API.Input(b, { maxLetters = ns.Conditions.TEXT_MAX })
-    b.box:SetPoint("TOPLEFT", b, "TOPLEFT", 0, 0)
-    b.box:SetWidth(b.box:GetHeight() * 6)
-    b.range = API.Text(b, "small", "LEFT")
-    b.range:SetPoint("TOPLEFT", b.box, "BOTTOMLEFT", 0, -pad())
-    -- As the number box: Enter or a press away commits, Escape writes nothing.
-    b.box:HookScript("OnEditFocusLost", function(self)
-        if b.escaped then
-            b.escaped = nil
-            return
-        end
-        if not self:IsVisible() then
-            b.resume = self:GetText()
-            return
-        end
-        if b.onCommit then b.onCommit(self:GetText()) end
-    end)
-    b.box:SetScript("OnEscapePressed", function(self)
-        b.escaped = true
-        self:ClearFocus()
-        if b.onEscape then b.onEscape() end
-    end)
-    return b
-end
-
-local function textStrip(s, def)
-    local _, textH = measure(WORDING.textRange, "small")
-    local b = s:Piece("text", makeText, inputHeight() + pad() + textH, pad())
-    b.onCommit, b.onEscape = nil, nil
-    if b.resume ~= nil and focusedFor == def.id then
-        b.box:SetText(b.resume)
-        b.box:SetFocus()
-    elseif not (b.box:HasFocus() and focusedFor == def.id) then
-        b.box:SetText(type(def.current) == "string" and def.current or "")
-    end
-    b.resume = nil
-    b.range:SetText(WORDING.textRange:format(ns.Conditions.TEXT_MAX))
-    paint(b.range, badNumber == def.id and "BAD" or "LABEL")
-    b.onCommit = function(text)
-        if slot ~= def then return end
-        local clean = ns.Conditions.CleanValue("text", text)
-        if clean ~= nil and clean == def.current then return end
-        if clean == nil then
-            if badNumber ~= def.id then
-                badNumber = def.id
-                Drawer.Refresh()
-            end
-            return
-        end
-        badNumber = nil
-        def.picked = clean
-        def.onPick(clean)
-    end
-    b.onEscape = function()
-        if slot ~= def then return end
-        slot, badNumber = nil, nil
-        Drawer.Refresh()
-    end
-    if focusedFor ~= def.id then
-        focusedFor = def.id
-        b.box:SetFocus()
-        b.box:HighlightText()
-    end
-    return b
-end
-
 local function fillStrip()
     local s = parts.stripStack
     s:Begin()
@@ -951,8 +966,6 @@ local function fillStrip()
         if slot.kind == "group" then sharedNote(s) end
         if slot.kind == "number" then
             numberStrip(s, slot)
-        elseif slot.kind == "text" then
-            textStrip(s, slot)
         else
             focusedFor = nil
         end
@@ -960,12 +973,7 @@ local function fillStrip()
         for _, k in ipairs(slot.keys) do
             pieces[#pieces + 1] = { kind = "chip", text = slot.values[k] or tostring(k), key = k,
                 on = slot.current ~= nil and k == slot.current,
-                onClick = function()
-                    if slot and (slot.kind == "sound" or (slot.kind == "flareSound" and k ~= Drawer.FLARE_SOUND)) then
-                        Bridge.PreviewAlert(k)
-                    end
-                    drop(k)
-                end }
+                onClick = function() drop(k) end }
         end
         if #pieces > 0 then words(s, pieces).choices = true end
         -- Parts the line can't take with what it holds, and why.
@@ -1108,22 +1116,6 @@ local function leadOf(rules)
     end
 end
 
--- The lead's strip: Daylight UI's own timing, then the seconds choices.
-local function leadChoices()
-    local keys, values = { "daylight" }, { daylight = WORDING.daylightTiming }
-    for _, n in ipairs(Grammar.LEADS) do
-        keys[#keys + 1] = n
-        values[n] = Grammar.Seconds(n)
-    end
-    return keys, values
-end
-
--- The words around a lead word: one for seconds, one for Daylight UI's timing.
-local function aroundLead(at)
-    local text = (at ~= nil and WORDING.lead or WORDING.leadNone):format("\1")
-    return text:match("^(.-)\1(.*)$")
-end
-
 -- A word: a link for a chosen word, a chip for a blank, and the strip it opens.
 local function word(text, id, def, chosen, color)
     def.writes = def.writes ~= false
@@ -1239,26 +1231,321 @@ local function retargetRow(r, row, m, kind, actions)
 end
 
 -- Another action on line's line: its moment, number, clauses and lead, a sound's
--- first sound. One whose words or icon aren't picked yet waits with its blank open.
+-- first sound. One whose words aren't typed yet waits, its Words box open.
+local openBox
 local function addAction(line, a)
     local new = { moment = line.moment, action = a, n = line.n, at = line.at, clauses = copy(line.clauses) }
     if a == "sound" then new.value = firstSound() end
     edit(function(r) r.lines[#r.lines + 1] = new end)
-    local valued = Grammar.ValueKind(new.moment, a)
-    if valued ~= "text" and valued ~= "icon" then return end
+    if Grammar.ValueKind(new.moment, a) ~= "text" then return end
     for p, l in ipairs(pending) do
         if l == new then
             local _, _, last = current()
-            openNext, slot = "line:" .. (last + p) .. ":" .. valued, nil
-            Drawer.Refresh()
+            openBox("line:" .. (last + p) .. ":text", "")
         end
     end
+end
+
+-- ---------------------------------------------------------------------
+-- The Options row: each pick's label and value under its sentence, the value a
+-- plain link that opens its picker, then "+ and". A pick writes at once.
+-- ---------------------------------------------------------------------
+
+-- Opens Daylight UI's menu under word id, once no strip or panel is open.
+local function openMenu(id, keys, values, current, onPick)
+    if slot then
+        slot = nil
+        Drawer.Refresh()
+    end
+    local owner = anchors[id]
+    if not (owner and owner:IsVisible()) then return end
+    menuUp = true
+    API.Menu(owner, keys, values, current, function(k)
+        menuUp = false
+        onPick(k)
+    end)
+end
+
+-- Opens word id's box in place of its value, text in it.
+openBox = function(id, text)
+    slot, typed = nil, { id = id, text = text }
+    Drawer.Refresh()
+end
+
+-- A box's text, cleaned: ok, and the value it writes.
+finishBox = function(e, text)
+    if typed ~= e then return end
+    local ok, v = e.clean(text or "")
+    if not ok then
+        e.text, e.bad = text, true
+        return Drawer.Refresh()
+    end
+    typed = nil
+    if v == e.current then return Drawer.Refresh() end
+    e.write(v)
+end
+
+-- A whole number from lo to hi; blank is nil when blank is true.
+local function wholeIn(lo, hi, blankOk)
+    return function(text)
+        if blankOk and not text:find("%S") then return true, nil end
+        local n = tonumber(text)
+        if n and n % 1 == 0 and n >= lo and n <= hi then return true, n end
+        return false
+    end
+end
+
+-- A word in the sentence that opens Daylight UI's menu.
+local function menuWord(text, id, kind, keys, values, current, onPick)
+    drawn[id] = true
+    return { kind = "link", text = text, id = id, word = kind,
+        onClick = function() openMenu(id, keys, values, current, onPick) end }
+end
+
+-- The see-through amount (cdAlpha) as a whole percent: the first fade line's, else
+-- Daylight UI's own.
+local function opacityOf(rules)
+    for _, l in ipairs(rules.lines) do
+        if l.action == "fade" and type(l.value) == "number" then return math.floor(l.value * 100 + 0.5) end
+    end
+    return math.floor((Bridge.Option({}, "cdAlpha") or 0) * 100 + 0.5)
+end
+
+-- The one see-through amount rides on the first fade line's value, as
+-- Grammar.Decompile puts it.
+local function setOpacity(r, p)
+    local set = false
+    for _, l in ipairs(r.lines) do
+        if l.action == "fade" then
+            l.value = not set and p / 100 or nil
+            set = true
+        end
+    end
+end
+
+-- The most seconds a fall-off lead may have.
+local LEAD_MAX = Grammar.LEADS[#Grammar.LEADS]
+
+-- Options pick o of line x as its value word, or as its box while open. Returns the
+-- piece, and the box's hint while open.
+local function optionWord(o, x, kind, rules, row)
+    local line, L = rules.lines[x], ns.Looks
+    local key, a = o.key, line.action
+    local id = "line:" .. (key == "lead" and rowId(row) or x) .. ":" .. key
+    drawn[id] = true
+    local piece = { kind = "value", text = o.value, id = id, word = key }
+    local function menu(keys, values, now, onPick)
+        piece.onClick = function() openMenu(id, keys, values, now, onPick) end
+        return piece
+    end
+    local function boxed(spec)
+        if typed and typed.id == id then
+            typed.current, typed.clean, typed.write = spec.current, spec.clean, spec.write
+            return { kind = spec.kind, text = "", id = id, word = key, box = typed }, spec.hint
+        end
+        piece.onClick = function() openBox(id, spec.text) end
+        return piece
+    end
+    -- A field of a table value; a pick back at its default is left out.
+    local function field(f, k, own)
+        edit(function(r)
+            local v = {}
+            for g, y in pairs(type(r.lines[x].value) == "table" and r.lines[x].value or {}) do v[g] = y end
+            if k == own then v[f] = nil else v[f] = k end
+            r.lines[x].value = next(v) and v or nil
+        end)
+    end
+    local function value(v) edit(function(r) r.lines[x].value = v end) end
+    local valued = Grammar.ValueKind(line.moment, a)
+    if key == "lead" then
+        local at = leadOf(rules)
+        piece.onClear = at ~= nil and function() edit(function(r) setLead(r, nil) end) end or nil
+        return boxed({ kind = "num", text = at and tostring(at) or "", current = at, clean = wholeIn(1, LEAD_MAX, true),
+            hint = WORDING.range:format(1, LEAD_MAX), write = function(n) edit(function(r) setLead(r, n) end) end })
+    elseif key == "fade" then
+        local now = opacityOf(rules)
+        return boxed({ kind = "num", text = tostring(now), current = now, clean = wholeIn(0, 100),
+            hint = WORDING.range:format(0, 100), write = function(p) edit(function(r) setOpacity(r, p) end) end })
+    elseif key == "text" then
+        local now = type(line.value) == "string" and line.value or nil
+        return boxed({ kind = "words", text = now or "", current = now,
+            clean = function(text)
+                local v = ns.Conditions.CleanValue("text", text)
+                return v ~= nil, v
+            end,
+            hint = WORDING.textRange:format(ns.Conditions.TEXT_MAX), write = value })
+    elseif key == "icon" then
+        piece.onClick = function()
+            Bridge.PickIcon({ title = WORDING.iconTitle, first = { Bridge.SpellTexture(shown) }, current = line.value,
+                onPick = value })
+        end
+        return piece
+    elseif key == "style" then
+        local keys, values = styleChoices(true)
+        piece.onClear = line.style ~= nil and function() edit(function(r) r.lines[x].style = nil end) end or nil
+        return menu(keys, values, line.style or "piece", function(k)
+            edit(function(r) r.lines[x].style = k ~= "piece" and k or nil end)
+        end)
+    elseif key == "fillDir" then
+        local _, _, dir = Grammar.FillPicks(line.value, kind, line)
+        return menu(L.FILL_DIRS, WORDING.fillDirs, dir, function(k) field("dir", k, L.FILL_DIR) end)
+    elseif key == "flashRepeat" then
+        local color, again = Grammar.FlashPicks(line.value)
+        return menu({ "once", "again" }, WORDING.flashRepeats, again and "again" or "once", function(k)
+            local v = color and { color[1], color[2], color[3] } or {}
+            if k == "again" then v.again = true end
+            value(next(v) and v or nil)
+        end)
+    elseif key == "design" then
+        local design = Grammar.FlarePicks(line.value)
+        return menu(L.FLARE_DESIGNS, WORDING.flareDesigns, design, function(k) field("design", k, L.FLARE_DESIGN) end)
+    elseif key == "anim" then
+        local _, anim = Grammar.FlarePicks(line.value)
+        return menu(L.FlareAnims(), WORDING.flareAnims, anim, function(k) field("anim", k, L.FLARE_ANIM) end)
+    elseif key == "flareSound" then
+        local _, _, sound = Grammar.FlarePicks(line.value)
+        local sv, sk = sounds()
+        local keys, values = { Drawer.FLARE_SOUND }, { [Drawer.FLARE_SOUND] = WORDING.flareSound }
+        for _, k in ipairs(sk) do
+            keys[#keys + 1] = k
+            values[k] = sv[k]
+        end
+        return menu(keys, values, sound or Drawer.FLARE_SOUND, function(k)
+            if k ~= Drawer.FLARE_SOUND then Bridge.PreviewAlert(k) end
+            field("sound", k, Drawer.FLARE_SOUND)
+        end)
+    elseif key == "sound" then
+        local values, keys = sounds()
+        return menu(keys, values, line.value, function(k)
+            Bridge.PreviewAlert(k)
+            value(k)
+        end)
+    elseif key == "color" and valued == "fill" then
+        local _, _, _, color = Grammar.FillPicks(line.value, kind, line)
+        local shift = color == L.FILL_SHIFT
+        piece.onClear = color ~= nil and function() field("color", nil, nil) end or nil
+        return menu({ "accent", "pick", "shift" }, Drawer.COLOR_WORDS,
+            (color == nil and "accent") or (shift and "shift") or nil, function(k)
+                if k == "accent" then return field("color", nil, nil) end
+                if k == "shift" then return field("color", L.FILL_SHIFT, nil) end
+                local start = (not shift and color) or { API.Accent() }
+                Bridge.PickColor({ start[1], start[2], start[3] }, function(c) field("color", { c[1], c[2], c[3] }, nil) end)
+            end)
+    elseif key == "color" and valued == "flash" then
+        local color, again = Grammar.FlashPicks(line.value)
+        local function set(c)
+            local v = c and { c[1], c[2], c[3] } or {}
+            if again then v.again = true end
+            value(next(v) and v or nil)
+        end
+        piece.onClear = color ~= nil and function() set(nil) end or nil
+        return menu({ "accent", "pick" }, Drawer.COLOR_WORDS, color == nil and "accent" or nil, function(k)
+            if k == "accent" then return set(nil) end
+            local start = color or { API.Accent() }
+            Bridge.PickColor({ start[1], start[2], start[3] }, set)
+        end)
+    elseif key == "color" and a == "numbers" then
+        -- With none picked the numbers keep Daylight UI's own color.
+        local daylight = Bridge.LookDefault("lowColor")
+        piece.onClear = line.value ~= nil and function() value(nil) end or nil
+        return menu({ "default", "pick" }, Drawer.COLOR_WORDS, line.value == nil and "default" or nil, function(k)
+            if k == "default" then return value(nil) end
+            local start = line.value or daylight or { API.Accent() }
+            Bridge.PickColor({ start[1], start[2], start[3] }, function(c) value({ c[1], c[2], c[3] }) end)
+        end)
+    elseif key == "color" then
+        -- The sweep's color keeps an alpha, as the card's Highlight color does.
+        local alpha = a == "tint"
+        piece.onClear = line.value ~= nil and function() value(nil) end or nil
+        return menu({ "accent", "pick" }, Drawer.COLOR_WORDS, line.value == nil and "accent" or nil, function(k)
+            if k == "accent" then return value(nil) end
+            local start = line.value or { API.Accent() }
+            Bridge.PickColor({ start[1], start[2], start[3], alpha and start[4] or nil }, function(c)
+                value({ c[1], c[2], c[3], alpha and c[4] or nil })
+            end, alpha)
+        end)
+    end
+    return piece
+end
+
+-- The line in row whose action is a.
+local function lineOf(rules, row, a)
+    for _, x in ipairs(row) do
+        if rules.lines[x].action == a then return x end
+    end
+    return row[1]
+end
+
+-- "+ and" at a line's end: its panel's two tabs, the conditions the line may take
+-- next and the actions that may join it. nil while it can take neither.
+local function andLink(kind, rules, row, lines)
+    local first = lines[1]
+    local ck = Grammar.ClauseRoot(first, kind)
+    local clauses = ck and type(first.clauses) == "table" and first.clauses or {}
+    local ckeys, crefused = {}, {}
+    if ck and Grammar.RowTakesClauses(lines, kind) then ckeys, crefused = rowClauseChoices(kind, lines, #clauses + 1) end
+    local akeys, arefused = Grammar.LineActions(kind, lines, rules.lines)
+    for _, r in ipairs(arefused) do r.words = Grammar.ActionWords(first.moment, r.action) end
+    local hasC, hasA = #ckeys + #crefused > 0, #akeys + #arefused > 0
+    if not (hasC or hasA) then return nil end
+    local id = "line:" .. rowId(row) .. ":and"
+    local def = { kind = "and", tabs = {
+        condition = { word = "condition", keys = ckeys, refused = crefused, off = not hasC,
+            onPick = function(k)
+                edit(function(r) eachOf(r, row, function(l) setClause(l, #clauses + 1, k) end) end)
+            end },
+        action = { word = "action", keys = akeys, refused = arefused, moment = first.moment, off = not hasA,
+            onPick = function(k) addAction(first, k) end },
+    } }
+    -- It opens on a condition while there is one to add; a redraw keeps the tab.
+    def.tab = ((#ckeys > 0 or not hasA) and hasC) and "condition" or "action"
+    if slot and slot.id == id and slot.tab then def.tab = slot.tab end
+    def.onPick = function(k) def.tabs[def.tab].onPick(k) end
+    local p = word(WORDING.addAnd, id, def, false)
+    p.kind, p.on = "add", nil
+    return p
+end
+
+-- The quiet row under a finished line: its Options picks, "label: value", then
+-- "+ and".
+local function optionsRow(s, kind, rules, row)
+    local lines = rowLines(rules, row)
+    local first = lines[1]
+    if first.moment == nil or first.action == nil then return end
+    local opts = Grammar.RowOptions(lines, kind)
+    -- The spell's one opacity shows on its first fade line's row.
+    local fadeAt, has = nil, false
+    for x, l in ipairs(rules.lines) do
+        if not fadeAt and l.action == "fade" then fadeAt = x end
+    end
+    for _, o in ipairs(opts) do has = has or o.key == "fade" end
+    for _, x in ipairs(row) do
+        if x == fadeAt and not has then
+            opts[#opts + 1] = { key = "fade", label = WORDING.options.fade, value = opacityOf(rules) .. "%", action = "fade" }
+        end
+    end
+    local pieces = {}
+    for n, o in ipairs(opts) do
+        if n > 1 then pieces[#pieces + 1] = { text = WORDING.optionsGap, size = "small", color = "LABEL" } end
+        pieces[#pieces + 1] = { text = o.label .. ": ", size = "small", color = "LABEL" }
+        local p, hint = optionWord(o, o.action and lineOf(rules, row, o.action) or row[1], kind, rules, row)
+        pieces[#pieces + 1] = p
+        if hint then
+            pieces[#pieces + 1] = { text = " " .. hint, size = "small", color = typed.bad and "BAD" or "LABEL" }
+        end
+    end
+    local plus = andLink(kind, rules, row, lines)
+    if plus then pieces[#pieces + 1] = plus end
+    if #pieces == 0 then return end
+    local b = words(s, pieces)
+    b.options, b.lines = rowId(row), row
+    return b
 end
 
 local function sentence(s, kind, rules, row)
     local moments, actions, any = wordsFor(kind)
     local lines = rowLines(rules, row)
-    local i, line = row[1], lines[1]
+    local line = lines[1]
     local finished = line.moment ~= nil and line.action ~= nil
     local off = finished and not Grammar.Fits(kind, line.moment, line.action) and "OFF" or nil
     local id = "line:" .. rowId(row) .. ":"
@@ -1281,8 +1568,7 @@ local function sentence(s, kind, rules, row)
     for _, p in ipairs(withNumber(phrase, nWord, function(text)
         return word(text, id .. "moment", momentDef, line.moment ~= nil, off)
     end)) do pieces[#pieces + 1] = p end
-    -- "and" clauses, each its own word with its number, then the and … blank. Each
-    -- goes on every action's line.
+    -- "and" clauses, each its own word with its number. Each goes on every action's line.
     local clauses = ck and type(line.clauses) == "table" and line.clauses or {}
     for j, cl in ipairs(clauses) do
         local keys, refused = rowClauseChoices(kind, lines, j)
@@ -1304,33 +1590,8 @@ local function sentence(s, kind, rules, row)
             return word(text, id .. "clause" .. j, def, true, off)
         end)) do pieces[#pieces + 1] = p end
     end
-    if finished and ck and Grammar.RowTakesClauses(lines, kind) then
-        local keys, refused = rowClauseChoices(kind, lines, #clauses + 1)
-        if #keys > 0 or #refused > 0 then
-            pieces[#pieces + 1] = { text = " ", aside = true }
-            local chip = word(WORDING.addClause, id .. "and", { kind = "and", keys = keys, values = clauseNames(kind),
-                refused = refused,
-                onPick = function(k)
-                    edit(function(r) eachOf(r, row, function(l) setClause(l, #clauses + 1, k) end) end)
-                end },
-                false)
-            chip.aside = true
-            pieces[#pieces + 1] = chip
-        end
-    end
-    if line.moment == "recast" then
-        -- "(5 seconds before)", or Daylight UI's own timing with no lead.
-        local keys, values = leadChoices()
-        local before, after = aroundLead(line.at)
-        pieces[#pieces + 1] = { text = " " .. before }
-        pieces[#pieces + 1] = word(line.at and Grammar.Seconds(line.at) or WORDING.daylightTiming, id .. "lead", {
-            kind = "seconds", keys = keys, values = values, current = line.at or "daylight",
-            onPick = function(n) edit(function(r) setLead(r, n ~= "daylight" and n or nil) end) end,
-            clear = line.at ~= nil and function() edit(function(r) setLead(r, nil) end) end or nil }, true, off)
-        pieces[#pieces + 1] = { text = after }
-    end
     pieces[#pieces + 1] = { text = joint }
-    -- Each action with its own picks: "A", "A and B", "A, B, and C".
+    -- Each action: "A", "A and B", "A, B, and C".
     for p, x in ipairs(row) do
         local i, line = x, rules.lines[x]
         local id = "line:" .. i .. ":"
@@ -1356,9 +1617,8 @@ local function sentence(s, kind, rules, row)
             for _, a in ipairs(can) do keys[#keys + 1] = a end
             for _, r in ipairs(refused) do r.words = Grammar.ActionWords(line.moment, r.action) end
         end
-        pieces[#pieces + 1] = word(line.action and (line.action == "sound" and "play"
-            or Grammar.ActionWords(line.moment, line.action))
-            or WORDING.chooseWhat, id .. "action", {
+        pieces[#pieces + 1] = word(line.action and Grammar.ActionWords(line.moment, line.action) or WORDING.chooseWhat,
+            id .. "action", {
             kind = "action", keys = keys, values = Grammar.ActionNames(line.moment), refused = refused,
             current = line.action, moment = line.moment,
             onPick = function(a) edit(function(r) retarget(r.lines[i], r.lines[i].moment, a, kind) end) end,
@@ -1374,192 +1634,28 @@ local function sentence(s, kind, rules, row)
             end },
             line.action ~= nil, off)
         local valued = line.moment ~= nil and line.action ~= nil and Grammar.ValueKind(line.moment, line.action) or nil
-        if line.action == "sound" then
-            local values, keys = sounds()
-            local name = values[line.value]
-            pieces[#pieces + 1] = { text = " " }
-            pieces[#pieces + 1] = word(type(name) == "string" and name or tostring(line.value), id .. "sound", {
-                kind = "sound", keys = keys, values = values, current = line.value,
-                onPick = function(k) edit(function(r) r.lines[i].value = k end) end }, true, off)
-        elseif valued == "text" then
-            pieces[#pieces + 1] = { text = " " }
-            pieces[#pieces + 1] = word(type(line.value) == "string" and ("\"" .. line.value .. "\"") or WORDING.chooseText,
-                id .. "text", {
-                kind = "text", keys = {}, values = {}, current = line.value,
-                onPick = function(t) edit(function(r) r.lines[i].value = t end) end }, line.value ~= nil, off)
-        elseif valued == "icon" then
-            pieces[#pieces + 1] = { text = " " }
-            pieces[#pieces + 1] = word(line.value ~= nil and WORDING.iconPicked or WORDING.chooseIcon, id .. "icon", {
-                kind = "icon", keys = { "pick" }, values = { pick = Drawer.COLOR_WORDS.pick }, current = nil,
-                onPick = function()
-                    Bridge.PickIcon({ title = WORDING.iconTitle, first = { Bridge.SpellTexture(shown) },
-                        current = line.value,
-                        onPick = function(icon) edit(function(r) r.lines[i].value = icon end) end })
-                end, writes = false }, line.value ~= nil, off)
-        elseif valued == "fill" then
-            -- " my health (thin bar, drains) in the accent color": each pick a word of its
-            -- own. A pick back at its default is left out of the value.
+        if valued == "fill" then
+            -- What it fills with stays in the sentence: "fill with remaining time".
             local L = ns.Looks
-            local source, shape, dir, color = Grammar.FillPicks(line.value, kind, line)
-            local function pick(field, k, own)
-                edit(function(r)
-                    local v = {}
-                    for f, x in pairs(type(r.lines[i].value) == "table" and r.lines[i].value or {}) do v[f] = x end
-                    if k == own then v[field] = nil else v[field] = k end
-                    r.lines[i].value = next(v) and v or nil
-                end)
-            end
+            local source = Grammar.FillPicks(line.value, kind, line)
             local sourceKeys, refused = Grammar.FillSources(kind, line)
             local sourceValues = {}
             for _, k in ipairs(L.FILL_SOURCES) do sourceValues[k] = Grammar.FillSourceWords(k, kind) end
             for _, r in ipairs(refused) do r.words, r.action = sourceValues[r.key], r.key end
+            local own = sourceKeys[1] or L.FILL_SOURCE
             pieces[#pieces + 1] = { text = " " }
             pieces[#pieces + 1] = word(sourceValues[source] or tostring(source), id .. "fillSource", {
                 kind = "fillSource", keys = sourceKeys, values = sourceValues, current = source, refused = refused,
-                onPick = function(k) pick("source", k, sourceKeys[1] or L.FILL_SOURCE) end }, true, off)
-            -- The shape is a word to click only while there is more than one.
-            local shapeWords = WORDING.fillShapes[shape] or shape
-            if #L.FILL_SHAPES > 1 then
-                pieces[#pieces + 1] = { text = " (" }
-                pieces[#pieces + 1] = word(shapeWords, id .. "fillShape", {
-                    kind = "fillShape", keys = L.FILL_SHAPES, values = WORDING.fillShapes, current = shape,
-                    onPick = function(k) pick("shape", k, L.FILL_SHAPE) end }, true, off)
-                pieces[#pieces + 1] = { text = ", " }
-            else
-                pieces[#pieces + 1] = { text = " (" .. shapeWords .. ", " }
-            end
-            pieces[#pieces + 1] = word(WORDING.fillDirs[dir] or dir, id .. "fillDir", {
-                kind = "fillDir", keys = L.FILL_DIRS, values = WORDING.fillDirs, current = dir,
-                onPick = function(k) pick("dir", k, L.FILL_DIR) end }, true, off)
-            pieces[#pieces + 1] = { text = ") in " }
-            local shift = color == L.FILL_SHIFT
-            pieces[#pieces + 1] = word(shift and WORDING.fillShift or Draft.ColorName(color), id .. "color", {
-                kind = "color", keys = { "accent", "pick", "shift" }, values = Drawer.FILL_COLOR_WORDS,
-                current = (color == nil and "accent") or (shift and "shift") or nil,
                 onPick = function(k)
-                    if k == "accent" then return pick("color", nil, nil) end
-                    if k == "shift" then return pick("color", L.FILL_SHIFT, nil) end
-                    local start = (not shift and color) or { API.Accent() }
-                    Bridge.PickColor({ start[1], start[2], start[3] }, function(c)
-                        pick("color", { c[1], c[2], c[3] }, nil)
+                    edit(function(r)
+                        local v = {}
+                        for f, y in pairs(type(r.lines[i].value) == "table" and r.lines[i].value or {}) do v[f] = y end
+                        if k == own then v.source = nil else v.source = k end
+                        r.lines[i].value = next(v) and v or nil
                     end)
-                end, writes = false,
-                clear = color ~= nil and function() pick("color", nil, nil) end or nil },
-                true, off)
-        elseif valued == "flash" then
-            -- " once in the accent color": how often, then the color. Once and the accent
-            -- are left out of the value.
-            local color, again = Grammar.FlashPicks(line.value)
-            local function set(c, a)
-                edit(function(r)
-                    local v = c and { c[1], c[2], c[3] } or {}
-                    if a then v.again = true end
-                    r.lines[i].value = next(v) and v or nil
-                end)
-            end
-            local repeats = WORDING.flashRepeats
-            pieces[#pieces + 1] = { text = " " }
-            pieces[#pieces + 1] = word(again and repeats.again or repeats.once, id .. "flashRepeat", {
-                kind = "flashRepeat", keys = { "once", "again" }, values = repeats,
-                current = again and "again" or "once",
-                onPick = function(k) set(color, k == "again") end }, true, off)
-            pieces[#pieces + 1] = { text = " in " }
-            pieces[#pieces + 1] = word(Draft.ColorName(color), id .. "color", {
-                kind = "color", keys = { "accent", "pick" }, values = Drawer.COLOR_WORDS,
-                current = color == nil and "accent" or nil,
-                onPick = function(k)
-                    if k == "accent" then return set(nil, again) end
-                    local start = color or { API.Accent() }
-                    Bridge.PickColor({ start[1], start[2], start[3] }, function(c) set(c, again) end)
-                end, writes = false,
-                clear = color ~= nil and function() set(nil, again) end or nil },
-                true, off)
-        elseif valued == "flare" then
-            -- " (Sunrise, Pulse, Proc Alerts' sound)": each pick a word of its own. A pick
-            -- back at Proc Alerts' own is left out of the value.
-            local design, anim, sound = Grammar.FlarePicks(line.value)
-            local function pick(field, k, own)
-                edit(function(r)
-                    local v = {}
-                    for f, x in pairs(type(r.lines[i].value) == "table" and r.lines[i].value or {}) do v[f] = x end
-                    if k == own then v[field] = nil else v[field] = k end
-                    r.lines[i].value = next(v) and v or nil
-                end)
-            end
-            local L = ns.Looks
-            local sv, sk = sounds()
-            local soundKeys, soundValues = { Drawer.FLARE_SOUND }, { [Drawer.FLARE_SOUND] = WORDING.flareSound }
-            for _, k in ipairs(sk) do
-                soundKeys[#soundKeys + 1] = k
-                soundValues[k] = sv[k]
-            end
-            local soundNow = sound or Drawer.FLARE_SOUND
-            pieces[#pieces + 1] = { text = " (" }
-            pieces[#pieces + 1] = word(WORDING.flareDesigns[design] or design, id .. "design", {
-                kind = "design", keys = L.FLARE_DESIGNS, values = WORDING.flareDesigns, current = design,
-                onPick = function(k) pick("design", k, L.FLARE_DESIGN) end }, true, off)
-            pieces[#pieces + 1] = { text = ", " }
-            pieces[#pieces + 1] = word(WORDING.flareAnims[anim] or anim, id .. "anim", {
-                kind = "anim", keys = L.FlareAnims(), values = WORDING.flareAnims, current = anim,
-                onPick = function(k) pick("anim", k, L.FLARE_ANIM) end }, true, off)
-            pieces[#pieces + 1] = { text = ", " }
-            local said = soundValues[soundNow]
-            pieces[#pieces + 1] = word(type(said) == "string" and said or tostring(soundNow), id .. "flareSound", {
-                kind = "flareSound", keys = soundKeys, values = soundValues, current = soundNow,
-                onPick = function(k) pick("sound", k, Drawer.FLARE_SOUND) end }, true, off)
-            pieces[#pieces + 1] = { text = ")" }
-        elseif line.action == "glow" or line.action == "tint" or valued == "color" then
-            -- A glow's own style, unless it is EZ-CDM's combat ring.
-            if line.action == "glow" and line.moment ~= nil and not Grammar.RingOnly(kind, line.moment) then
-                local keys, values = styleChoices(true)
-                local text = (line.style ~= nil and WORDING.lineStyle or WORDING.lineStyleNone):format("\1")
-                local before, after = text:match("^(.-)\1(.*)$")
-                pieces[#pieces + 1] = { text = " " .. before }
-                pieces[#pieces + 1] = word(line.style ~= nil and (values[line.style] or tostring(line.style))
-                    or WORDING.pieceStyle, id .. "style", {
-                    kind = "style", keys = keys, values = values, current = line.style or "piece",
-                    onPick = function(k) edit(function(r) r.lines[i].style = k ~= "piece" and k or nil end) end,
-                    clear = line.style ~= nil and function() edit(function(r) r.lines[i].style = nil end) end or nil },
-                    true, off)
-                if after ~= "" then pieces[#pieces + 1] = { text = after } end
-            end
-            -- The sweep's color keeps an alpha, as the card's Highlight color does.
-            local alpha = line.action == "tint"
-            pieces[#pieces + 1] = { text = " in " }
-            pieces[#pieces + 1] = word(Draft.ColorName(line.value), id .. "color", {
-                kind = "color", keys = { "accent", "pick" }, values = Drawer.COLOR_WORDS,
-                current = line.value == nil and "accent" or nil,
-                onPick = function(k)
-                    if k == "accent" then
-                        edit(function(r) r.lines[i].value = nil end)
-                        return
-                    end
-                    local start = line.value or { API.Accent() }
-                    Bridge.PickColor({ start[1], start[2], start[3], alpha and start[4] or nil }, function(c)
-                        edit(function(r) r.lines[i].value = { c[1], c[2], c[3], alpha and c[4] or nil } end)
-                    end, alpha)
-                end, writes = false,
-                clear = line.value ~= nil and function() edit(function(r) r.lines[i].value = nil end) end or nil },
-                true, off)
-        end
-        if line.action == "numbers" then
-            -- The numbers' color (nil = Daylight UI's own) and their seconds.
-            local daylight = Bridge.LookDefault("lowColor")
-            pieces[#pieces + 1] = { text = " in " }
-            pieces[#pieces + 1] = word(Draft.ColorName(line.value or daylight), id .. "color", {
-                kind = "color", keys = { "default", "pick" },
-                values = { default = WORDING.daylightColor, pick = Drawer.COLOR_WORDS.pick },
-                current = line.value == nil and "default" or nil,
-                onPick = function(k)
-                    if k == "default" then
-                        edit(function(r) r.lines[i].value = nil end)
-                        return
-                    end
-                    local start = line.value or daylight or { API.Accent() }
-                    Bridge.PickColor({ start[1], start[2], start[3] }, function(c)
-                        edit(function(r) r.lines[i].value = { c[1], c[2], c[3] } end)
-                    end)
-                end, writes = false }, true, off)
+                end }, true, off)
+        elseif line.action == "numbers" then
+            -- The numbers' seconds stay in the sentence: "for the last 3 seconds".
             local at = line.at or Bridge.LookDefault("lowAt")
             local keys, values = {}, {}
             for n = 1, 10 do
@@ -1572,22 +1668,10 @@ local function sentence(s, kind, rules, row)
                 onPick = function(n) edit(function(r) r.lines[i].at = n end) end }, true, off)
         end
     end
-    -- The and … blank after the last action: another action on this line.
-    if finished and line.moment ~= nil then
-        local keys, refused = Grammar.LineActions(kind, lines, rules.lines)
-        if #keys > 0 or #refused > 0 then
-            for _, r in ipairs(refused) do r.words = Grammar.ActionWords(line.moment, r.action) end
-            pieces[#pieces + 1] = { text = " ", aside = true }
-            local chip = word(WORDING.addAction, id .. "also", { kind = "also", keys = keys,
-                values = Grammar.ActionNames(line.moment), refused = refused, moment = line.moment,
-                onPick = function(a) addAction(line, a) end }, false)
-            chip.aside = true
-            pieces[#pieces + 1] = chip
-        end
-    end
     pieces[#pieces + 1] = { text = "." }
     local b = words(s, pieces, { onRemove = function() edit(function(r) removeLines(r, row) end) end })
     b.line, b.lines = rowId(row), row
+    if finished then optionsRow(s, kind, rules, row) end
     -- A look Daylight UI keeps away now: a one-shot look while its motion is off, a
     -- flare while Proc Alerts is off. Each once.
     local noted = {}
@@ -1609,7 +1693,7 @@ end
 -- line glows or a style is saved. A piece whose up glow is EZ-CDM's combat ring
 -- offers no style, since its line's note already says the glow is a ring. A saved
 -- style stays as it is: Daylight UI uses it for the piece's other glows, and a note
--- says so.
+-- says so. Its word opens Daylight UI's menu.
 local function styleLine(s, rules, key)
     local glows = rules.style ~= nil
     for _, l in ipairs(rules.lines) do glows = glows or l.action == "glow" end
@@ -1627,50 +1711,11 @@ local function styleLine(s, rules, key)
     local before, after = text:match("^(.-)\1(.*)$")
     local b = words(s, {
         { text = before },
-        word(values[now] or tostring(now), "style", { kind = "style", keys = keys, values = values, current = now,
-            onPick = function(k) edit(function(r) r.style = k end) end }, true),
+        menuWord(values[now] or tostring(now), "style", "style", keys, values, now,
+            function(k) edit(function(r) r.style = k end) end),
         { text = after },
     })
     b.style = true
-end
-
--- The one see-through amount (cdAlpha), shown while a line makes it see-through.
--- It rides on the first fade line's value, as Grammar.Decompile puts it.
-local function fadeLine(s, rules)
-    local first, amount
-    for _, l in ipairs(rules.lines) do
-        if l.action == "fade" then
-            first = first or l
-            if amount == nil and type(l.value) == "number" then amount = l.value end
-        end
-    end
-    if not first then return end
-    if amount == nil then amount = Bridge.Option({}, "cdAlpha") or 0 end
-    local pct = math.floor(amount * 100 + 0.5)
-    local keys, values = {}, {}
-    for p = 0, 95, 5 do
-        keys[#keys + 1] = p
-        values[p] = p .. "%"
-    end
-    local text = upper(WORDING.amount:format("\1"))
-    local before, after = text:match("^(.-)\1(.*)$")
-    local b = words(s, {
-        { text = before },
-        word(pct .. "%", "fade", { kind = "fade", keys = keys, values = values, current = pct,
-            onPick = function(p)
-                edit(function(r)
-                    local set = false
-                    for _, l in ipairs(r.lines) do
-                        if l.action == "fade" then
-                            l.value = not set and p / 100 or nil
-                            set = true
-                        end
-                    end
-                end)
-            end }, true),
-        { text = after .. "." },
-    })
-    b.fade = true
 end
 
 -- What it shows, for a piece the card's What it shows row takes: one sentence,
@@ -1922,23 +1967,40 @@ local function panelPick(def, k)
     def.onPick(k)
 end
 
+-- "+ and"'s tabs, in order.
+local AND_TABS = { "condition", "action" }
+
 -- Opens the panel under the open word, or hides it while no panel word is open.
+-- "+ and" shows its picked tab's choices under its two tabs.
 local function showPanel()
     local word = slot and Drawer.PANEL[slot.kind]
     local anchor = word and anchors[slot.id]
     if not (anchor and anchor:IsVisible()) then return Panel.Hide() end
     local def = slot
+    local src, tabs = def, nil
+    if def.tabs then
+        src = def.tabs[def.tab]
+        word = src.word
+        tabs = {}
+        for i, k in ipairs(AND_TABS) do tabs[i] = { key = k, text = WORDING.andTabs[k], off = def.tabs[k].off } end
+    end
     local keys, foot = {}, {}
-    for _, k in ipairs(def.keys) do
+    for _, k in ipairs(src.keys) do
         if k == Drawer.DROP then foot[#foot + 1] = k else keys[#keys + 1] = k end
     end
     local notes = {}
-    for _, r in ipairs(def.refused or {}) do
+    for _, r in ipairs(src.refused or {}) do
         notes[#notes + 1] = { text = WORDING.neverPart:format(r.words or Grammar.ClauseWords(r.cond), r.why),
             key = r.cond or r.action }
     end
-    Panel.Show(anchor, d, { id = def.id, word = word, keys = keys, current = def.current, kind = Grammar.Kind(shown),
-        moment = def.moment, names = { [Drawer.DROP] = WORDING.dropClause }, foot = foot, notes = notes,
+    Panel.Show(anchor, d, { id = def.id, word = word, keys = keys, current = src.current, kind = Grammar.Kind(shown),
+        moment = src.moment, names = { [Drawer.DROP] = WORDING.dropClause }, foot = foot, notes = notes,
+        tabs = tabs, tab = def.tab,
+        onTab = function(k)
+            if slot ~= def then return end
+            def.tab = k
+            showPanel()
+        end,
         onPick = function(k) panelPick(def, k) end,
         onDismiss = function()
             if slot ~= def then return end
@@ -2049,7 +2111,6 @@ local function spellBody(s, key)
     -- Proc Alerts lists this piece's proc, so it flares there.
     local procNote = Grammar.ProcAlertNote(kind)
     if procNote then words(s, { { text = procNote, size = "small", color = "LABEL" } }).procNote = true end
-    fadeLine(s, rules)
     styleLine(s, rules, key)
     groupLines(s, rules)
     formLines(s, kind, rules)
@@ -2129,7 +2190,7 @@ function Drawer.Refresh()
     local key = Bridge.Selected()
     local same = key == shown
     if not same then
-        shown, slot, pending, kept, refused, notices, openNext = key, nil, {}, {}, nil, {}, nil
+        shown, slot, pending, kept, refused, notices, openNext, typed = key, nil, {}, {}, nil, {}, nil, nil
     end
     -- The same spell and word redraw where they were scrolled to, so a pick doesn't jump.
     local bodyAt, stripAt = 0, 0
@@ -2141,14 +2202,15 @@ function Drawer.Refresh()
     parts.body:SetWidth(w)
     parts.strip:SetWidth(w)
     local open = Drawer.Expanded()
-    if not open then slot = nil end
+    if not open then slot, typed = nil, nil end
     -- With the fold tab the drawer is drawn whole and slides; without it, it folds
     -- to its header.
     local whole = open or tab ~= nil
     drawn, anchors = {}, {}
     local bodyH = pad() + fillBody(whole) + pad()
-    -- The strip shows only while its word is on screen.
+    -- The strip and a box show only while their word is on screen.
     if slot and not drawn[slot.id] then slot = nil end
+    if typed and not drawn[typed.id] then typed = nil end
     openNext = nil
     local stripH = (whole and shown ~= nil) and (pad() + fillStrip() + pad()) or 0
     local room = place(bodyH + stripH)
@@ -2188,6 +2250,7 @@ function Drawer.Attach()
     if on then return Drawer.Refresh() end
     if not build() then return end
     on, waiting, shown, slot, pending, kept, refused, notices, openNext = true, nil, nil, nil, {}, {}, nil, {}, nil
+    typed, menuUp = nil, false
     placed = false
     Drawer.Drop()
     watch:RegisterEvent("GLOBAL_MOUSE_DOWN")
@@ -2200,6 +2263,7 @@ end
 -- Hides it with the editor, a fight's close included.
 function Drawer.Detach()
     on, waiting, shown, slot, pending, kept, refused, notices, openNext = false, nil, nil, nil, {}, {}, nil, {}, nil
+    typed, menuUp = nil, false
     watch:UnregisterEvent("GLOBAL_MOUSE_DOWN")
     Panel.Hide()
     Drawer.Drop()

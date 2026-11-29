@@ -453,14 +453,28 @@ local function sentences(Drawer)
     return out
 end
 
+-- Line i's Options row, or nil.
+local function optionsOf(Drawer, i)
+    local b = sentences(Drawer)[i]
+    for _, o in ipairs(Drawer.Parts().bodyStack.pieces) do
+        if b and o:IsShown() and o.options == b.line then return o end
+    end
+end
+
+-- Line i's word of a kind, in its sentence or its Options row ("and" is "+ and").
 local function wordOf(Drawer, i, kind)
     local b = sentences(Drawer)[i]
     for _, t in ipairs(b and b.tokens or {}) do
         if t.piece and t.piece.word == kind then return t end
     end
+    local o = optionsOf(Drawer, i)
+    for _, t in ipairs(o and o.tokens or {}) do
+        if t.piece and t.piece.word == kind then return t end
+    end
 end
 
-local function strip(Drawer)
+local strip
+strip = function(Drawer)
     local out = { keys = {}, chip = {}, never = {} }
     for _, b in ipairs(Drawer.Parts().stripStack.pieces) do
         if b:IsShown() and b.tokens and b.choices then
@@ -480,6 +494,38 @@ local function strip(Drawer)
     return out
 end
 
+-- An Options value's choices are in Daylight UI's menu, while it is open.
+local stripOnly = strip
+strip = function(Drawer)
+    local out = stripOnly(Drawer)
+    local W = DaylightUI.Widgets
+    if W.menuOwner then
+        for i = 1, W.MENU_MAX_ROWS do
+            local r = W.MenuRow(i)
+            if r and r:IsShown() and r.key ~= nil then
+                out.keys[#out.keys + 1] = tostring(r.key)
+                out.chip[r.key] = r
+            end
+        end
+    end
+    return out
+end
+
+-- Line i's Options row as words, without its "+ and".
+local function optionsText(Drawer, i)
+    local o = optionsOf(Drawer, i)
+    return o and (o.said:gsub("%s*%+ and$", "")) or nil
+end
+
+-- Types text in the Options box that has the keyboard, and presses away (a commit).
+local function typeBox(text)
+    local box = stub.focus
+    T.truthy(box and box.piece and box.piece.box, "an Options box has the keyboard")
+    box:SetText(text)
+    box:ClearFocus()
+end
+
+
 T.test("fill drawer: picked as an action, each pick a word, written as picked", function()
     local w, key = place(EARTH_SHOCK)
     write(w, key, { { moment = "blocked", action = "glow" } })
@@ -488,7 +534,8 @@ T.test("fill drawer: picked as an action, each pick a word, written as picked", 
     T.truthy(strip(Drawer).chip.fill, "the fill is offered")
     strip(Drawer).chip.fill:Click()
     T.deq(w.ns.Conditions.Rule(key), { cantCast = { fill = true } }, "written at once, nothing picked")
-    T.eq(sentences(Drawer)[1].said, "When not ready, fill with my mana (thin bar, down) in the accent color.")
+    T.eq(sentences(Drawer)[1].said, "When not ready, fill with my mana.")
+    T.eq(optionsText(Drawer, 1), "Fills: down · Color: accent", "which way and its color in the Options row")
     wordOf(Drawer, 1, "fillSource"):Click()
     T.eq(table.concat(strip(Drawer).keys, " "), "power time", "both on Earth Shock")
     strip(Drawer).chip.time:Click()
@@ -497,7 +544,8 @@ T.test("fill drawer: picked as an action, each pick a word, written as picked", 
     T.eq(table.concat(strip(Drawer).keys, " "), "drain rise")
     strip(Drawer).chip.rise:Click()
     T.deq(w.ns.Conditions.Rule(key), { cantCast = { fill = { value = { source = "time", dir = "rise" } } } })
-    T.eq(sentences(Drawer)[1].said, "When not ready, fill with remaining time (thin bar, up) in the accent color.")
+    T.eq(sentences(Drawer)[1].said, "When not ready, fill with remaining time.")
+    T.eq(optionsText(Drawer, 1), "Fills: up · Color: accent")
     -- Back to each default: left out of the value.
     wordOf(Drawer, 1, "fillSource"):Click()
     strip(Drawer).chip.power:Click()

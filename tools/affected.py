@@ -27,11 +27,15 @@ SWEEP = ["test_sweep_a", "test_sweep_b", "test_sweep_c", "test_sweep_d", "test_s
          "test_sweep_g", "test_sweep_h", "test_sweep_i", "test_sweep_j", "test_sweep_k", "test_sweep_l",
          "test_sweep_m", "test_sweep_n", "test_sweep_o", "test_sweep_p", "test_sweep_q", "test_sweep_r",
          "test_sweep_s", "test_sweep_t", "test_sweep_u", "test_sweep_v", "test_sweep_w", "test_sweep_looks_a", "test_sweep_looks_b"]
+# Every test that opens the drawer and reads or clicks its lines.
+DRAWER = ["test_drawer", "test_panel", "test_engine", "test_flare", "test_grayowned", "test_looks", "test_r130_fill",
+          "test_ready_owned", "test_settings", "test_w1fixes", "test_w1fixes2", "test_w2_and_actions", "test_w2_fill"]
 # A shipped file's own tests and the tests of the files built on it. Drawer reads
 # Draft; Draft reads Grammar and Effects; all of them read Bridge. Grammar reads the
 # aura links and Effects. Start reads Grammar's words, and shares the editor's hooks
 # with Drawer. Tour lights Start's and Drawer's parts. Effects' tests write
-# through Draft. Drawer opens Panel for its moment, condition and action words.
+# through Draft. Drawer opens Panel for its moment, condition and action words, and
+# for "+ and"; every test that opens the drawer reads both.
 BUILT_ON = {
     "Bridge.lua": ["test_bridge", "test_grammar", "test_draft", "test_start", "test_drawer", "test_effects", "test_tour"] + SWEEP,
     "Grammar.lua": ["test_grammar", "test_draft", "test_start", "test_drawer", "test_effects", "test_tour"] + SWEEP,
@@ -39,8 +43,8 @@ BUILT_ON = {
     "Effects.lua": ["test_effects", "test_grammar", "test_draft", "test_drawer"] + SWEEP,
     "Draft.lua": ["test_draft", "test_drawer", "test_effects"] + SWEEP,
     "Start.lua": ["test_start", "test_drawer", "test_tour"],
-    "Drawer.lua": ["test_drawer", "test_panel", "test_start", "test_tour"],
-    "Panel.lua": ["test_panel", "test_drawer"],
+    "Drawer.lua": DRAWER + ["test_start", "test_tour"],
+    "Panel.lua": DRAWER,
     "Tour.lua": ["test_tour"],
     "Looks.lua": ["test_looks", "test_overlay", "test_drawer", "test_draft"] + SWEEP,
 }

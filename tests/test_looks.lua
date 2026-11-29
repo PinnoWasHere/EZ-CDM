@@ -449,14 +449,28 @@ local function sentences(Drawer)
     return out
 end
 
+-- Line i's Options row, or nil.
+local function optionsOf(Drawer, i)
+    local b = sentences(Drawer)[i]
+    for _, o in ipairs(Drawer.Parts().bodyStack.pieces) do
+        if b and o:IsShown() and o.options == b.line then return o end
+    end
+end
+
+-- Line i's word of a kind, in its sentence or its Options row ("and" is "+ and").
 local function wordOf(Drawer, i, kind)
     local b = sentences(Drawer)[i]
     for _, t in ipairs(b and b.tokens or {}) do
         if t.piece and t.piece.word == kind then return t end
     end
+    local o = optionsOf(Drawer, i)
+    for _, t in ipairs(o and o.tokens or {}) do
+        if t.piece and t.piece.word == kind then return t end
+    end
 end
 
-local function strip(Drawer)
+local strip
+strip = function(Drawer)
     local out = { keys = {}, chip = {} }
     for _, b in ipairs(Drawer.Parts().stripStack.pieces) do
         if b:IsShown() then
@@ -477,6 +491,38 @@ local function strip(Drawer)
     return out
 end
 
+-- An Options value's choices are in Daylight UI's menu, while it is open.
+local stripOnly = strip
+strip = function(Drawer)
+    local out = stripOnly(Drawer)
+    local W = DaylightUI.Widgets
+    if W.menuOwner then
+        for i = 1, W.MENU_MAX_ROWS do
+            local r = W.MenuRow(i)
+            if r and r:IsShown() and r.key ~= nil then
+                out.keys[#out.keys + 1] = tostring(r.key)
+                out.chip[r.key] = r
+            end
+        end
+    end
+    return out
+end
+
+-- Line i's Options row as words, without its "+ and".
+local function optionsText(Drawer, i)
+    local o = optionsOf(Drawer, i)
+    return o and (o.said:gsub("%s*%+ and$", "")) or nil
+end
+
+-- Types text in the Options box that has the keyboard, and presses away (a commit).
+local function typeBox(text)
+    local box = stub.focus
+    T.truthy(box and box.piece and box.piece.box, "an Options box has the keyboard")
+    box:SetText(text)
+    box:ClearFocus()
+end
+
+
 T.test("looks drawer: the action panel offers the looks in their groups", function()
     local _, ns, AB, key = world({ L("unusable", "glow") })
     local Drawer = editor(ns, AB, key)
@@ -490,7 +536,8 @@ T.test("looks drawer: the action panel offers the looks in their groups", functi
     end
     strip(Drawer).chip.halo:Click()
     T.deq(ns.Conditions.Rule(key), { notUsable = { halo = true } }, "written at once")
-    T.eq(sentences(Drawer)[1].said, "When it can't be used, light a halo in the accent color.")
+    T.eq(sentences(Drawer)[1].said, "When it can't be used, light a halo.")
+    T.eq(optionsText(Drawer, 1), "Color: accent", "its color in the Options row")
     noErrors()
 end)
 
@@ -499,18 +546,26 @@ T.test("looks drawer: words are typed in Daylight UI's box; too many letters wri
     local Drawer = editor(ns, AB, key)
     wordOf(Drawer, 1, "action"):Click()
     strip(Drawer).chip.text:Click()
-    T.eq(sentences(Drawer)[1].said, "When it can't be used, show words type….")
+    T.eq(sentences(Drawer)[1].said, "When it can't be used, show words.")
+    T.eq(optionsText(Drawer, 1), "Words: type\226\128\166", "its words, blank, in the Options row")
     wordOf(Drawer, 1, "text"):Click()
-    local s = strip(Drawer)
-    T.truthy(s.box and s.box.hint, "Daylight UI's own box")
-    s.box:SetFocus(); s.box:SetText(string.rep("x", 30)); s.box:ClearFocus()
+    local box = wordOf(Drawer, 1, "text")
+    T.truthy(box.piece.box and box.hint, "Daylight UI's own box, in place of the value")
+    T.truthy(box:HasFocus(), "with the keyboard")
+    typeBox(string.rep("x", 30))
     T.isnil(ns.Conditions.Rule(key), "too long: nothing written")
+    local note
+    for _, t in ipairs(optionsOf(Drawer, 1).tokens) do
+        if t.text and t.text.GetText and (stub.Text(t.text) or ""):find("letters") then note = t end
+    end
+    T.truthy(note, "how many letters fit, beside it")
     local bad = DUI.API.Colors().BAD
-    local r, g, b = strip(Drawer).range:GetTextColor()
+    local r, g, b = note.text:GetTextColor()
     T.deq({ r, g, b }, { bad[1], bad[2], bad[3] }, "its note turns BAD")
-    s = strip(Drawer)
-    s.box:SetFocus(); s.box:SetText("Kick!"); s.box:ClearFocus()
+    wordOf(Drawer, 1, "text"):SetFocus()
+    typeBox("Kick!")
     T.deq(ns.Conditions.Rule(key), { notUsable = { text = { value = "Kick!" } } }, "written")
+    T.eq(optionsText(Drawer, 1), "Words: Kick!")
     noErrors()
 end)
 
@@ -521,8 +576,8 @@ T.test("looks drawer: the icon word opens Daylight UI's icon picker; its pick is
     local Drawer = editor(ns, AB, key)
     wordOf(Drawer, 1, "action"):Click()
     strip(Drawer).chip.swap:Click()
+    T.eq(optionsText(Drawer, 1), "Icon: pick\226\128\166")
     wordOf(Drawer, 1, "icon"):Click()
-    strip(Drawer).chip.pick:Click()
     T.truthy(asked, "Widgets.PickIcon asked")
     T.eq(type(asked.onPick), "function")
     asked.onPick(136048)
@@ -665,14 +720,16 @@ end)
 T.test("looks flash drawer: \"once\" or \"again and again\", then its color", function()
     local _, ns, AB, key = world({ L("unusable", "flash") })
     local Drawer = editor(ns, AB, key)
-    T.eq(sentences(Drawer)[1].said, "When it can't be used, flash once in the accent color.")
+    T.eq(sentences(Drawer)[1].said, "When it can't be used, flash.")
+    T.eq(optionsText(Drawer, 1), "Repeat: once · Color: accent")
     wordOf(Drawer, 1, "flashRepeat"):Click()
     T.eq(table.concat(strip(Drawer).keys, " "), "once again")
     strip(Drawer).chip.again:Click()
     T.deq(ns.Conditions.Rule(key), { notUsable = { flash = { value = { again = true } } } }, "written at once")
-    T.eq(sentences(Drawer)[1].said, "When it can't be used, flash until it stops in the accent color.")
+    T.eq(optionsText(Drawer, 1), "Repeat: until it stops · Color: accent")
     T.eq(ns.Grammar.Describe(L("unusable", "flash", AGAIN)), "When it can't be used, flash.")
-    -- The strip stays open on its word after a write.
+    -- Daylight UI's menu closes on a pick; it opens again on the word.
+    wordOf(Drawer, 1, "flashRepeat"):Click()
     strip(Drawer).chip.once:Click()
     T.deq(ns.Conditions.Rule(key), { notUsable = { flash = true } }, "once in the accent: back to no value")
     noErrors()

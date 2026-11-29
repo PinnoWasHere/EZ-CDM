@@ -176,6 +176,8 @@ Bridge.NEEDS = {
     "DaylightUI.Win.Keys",
     "DaylightUI.Win.KeysOn",
     "DaylightUI.Sound.Play",
+    -- Panel: the "+ and" panel's two tabs, Daylight UI's standard text tab
+    "DaylightUI.Widgets.Tab",
 }
 
 -- NEEDS entries that are tables kept by a lowercase name.
@@ -817,6 +819,10 @@ function Bridge.Keys(frame, handler) return call("DaylightUI.Win.Keys", frame, h
 function Bridge.KeysOn(frame, on) return call("DaylightUI.Win.KeysOn", frame, on) end
 -- One of Daylight UI's interface sounds by name ("click", "dismiss").
 function Bridge.PlaySound(name) return call("DaylightUI.Sound.Play", name) end
+-- Daylight UI's standard text tab: LABEL at rest, VALUE on hover, the accent with
+-- its underline when picked (b.Pick), dimmed by b.SetOff. b.FitWidth(pad) sizes it;
+-- the caller places it and sets OnClick.
+function Bridge.Tab(parent, text, opts) return call("DaylightUI.Widgets.Tab", parent, text, opts) end
 
 -- Whether Daylight UI has its copy box.
 function Bridge.CanShowText() return type(Bridge.Resolve("DaylightUI.Profiles.ShowText")) == "function" end

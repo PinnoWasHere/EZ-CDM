@@ -135,18 +135,29 @@ local function blocksWith(Drawer, field)
     return out
 end
 
-local function wordOf(Drawer, i, kind, nth)
+-- Line i's Options row, or nil.
+local function optionsOf(Drawer, i)
     local b = sentences(Drawer)[i]
+    for _, o in ipairs(Drawer.Parts().bodyStack.pieces) do
+        if b and o:IsShown() and o.options == b.line then return o end
+    end
+end
+
+-- Line i's nth word of a kind, in its sentence, then its Options row ("and" is "+ and").
+local function wordOf(Drawer, i, kind, nth)
     local seen = 0
-    for _, t in ipairs(b and b.tokens or {}) do
-        if t.piece and t.piece.word == kind then
-            seen = seen + 1
-            if seen == (nth or 1) then return t end
+    for _, b in ipairs({ sentences(Drawer)[i] or {}, optionsOf(Drawer, i) or {} }) do
+        for _, t in ipairs(b.tokens or {}) do
+            if t.piece and t.piece.word == kind then
+                seen = seen + 1
+                if seen == (nth or 1) then return t end
+            end
         end
     end
 end
 
-local function strip(Drawer)
+local strip
+strip = function(Drawer)
     local out = { keys = {}, chip = {}, said = {} }
     for _, b in ipairs(Drawer.Parts().stripStack.pieces) do
         if b:IsShown() then
@@ -170,6 +181,38 @@ local function strip(Drawer)
     for _, n in ipairs(Drawer.Panel().Notes()) do out.said[#out.said + 1] = n:GetText() end
     return out
 end
+
+-- An Options value's choices are in Daylight UI's menu, while it is open.
+local stripOnly = strip
+strip = function(Drawer)
+    local out = stripOnly(Drawer)
+    local W = DaylightUI.Widgets
+    if W.menuOwner then
+        for i = 1, W.MENU_MAX_ROWS do
+            local r = W.MenuRow(i)
+            if r and r:IsShown() and r.key ~= nil then
+                out.keys[#out.keys + 1] = tostring(r.key)
+                out.chip[r.key] = r
+            end
+        end
+    end
+    return out
+end
+
+-- Line i's Options row as words, without its "+ and".
+local function optionsText(Drawer, i)
+    local o = optionsOf(Drawer, i)
+    return o and (o.said:gsub("%s*%+ and$", "")) or nil
+end
+
+-- Types text in the Options box that has the keyboard, and presses away (a commit).
+local function typeBox(text)
+    local box = stub.focus
+    T.truthy(box and box.piece and box.piece.box, "an Options box has the keyboard")
+    box:SetText(text)
+    box:ClearFocus()
+end
+
 
 local function pressOn(Drawer, control, stackName)
     stub.MouseEnter(Drawer.Clip())

@@ -412,13 +412,19 @@ local function sentences(Drawer)
     return out
 end
 
+-- Line i's nth word of a kind, in its sentence, then its Options row ("and" is "+ and").
 local function wordOf(Drawer, i, kind, nth)
     local b = sentences(Drawer)[i]
-    local seen = 0
-    for _, t in ipairs(b and b.tokens or {}) do
-        if t.piece and t.piece.word == kind then
-            seen = seen + 1
-            if seen == (nth or 1) then return t end
+    local seen, blocks = 0, { b }
+    for _, o in ipairs(Drawer.Parts().bodyStack.pieces) do
+        if b and o:IsShown() and o.options == b.line then blocks[2] = o end
+    end
+    for _, x in ipairs(blocks) do
+        for _, t in ipairs(x.tokens or {}) do
+            if t.piece and t.piece.word == kind then
+                seen = seen + 1
+                if seen == (nth or 1) then return t end
+            end
         end
     end
 end
@@ -464,14 +470,15 @@ T.test("engine drawer: the moment panel hides combat-dead words; advanced ones f
     noErrors()
 end)
 
-T.test("engine drawer: the and … chip adds a clause; a clause word changes or removes it", function()
+T.test("engine drawer: + and adds a clause; a clause word changes or removes it", function()
     local _, ns, AB, key = world()
     write(ns, AB, key, { line("boss", "gray") })
     local Drawer = editor(ns, AB, key)
     local add = wordOf(Drawer, 1, "and")
-    T.truthy(add, "an and … chip on the line")
-    T.eq(add.piece.kind, "chip", "a blank, Daylight UI's chip")
+    T.truthy(add, "+ and at the line's Options row")
+    T.eq(add.piece.kind, "add", "Daylight UI's link")
     add:Click()
+    T.eq(Drawer.Slot().tab, "condition", "on its condition tab")
     local keys = strip(Drawer).keys
     table.sort(keys)
     T.eq(table.concat(keys, " "), "cantCast cooling formBattle formBerserker formDefensive low near noBuff noMana notUsable offCooldown onlyGcd playerLow powerLow",
@@ -484,7 +491,12 @@ T.test("engine drawer: the and … chip adds a clause; a clause word changes or 
     T.truthy(s.chip.low and s.chip[Drawer.DROP], "other parts and remove")
     s.chip.low:Click()
     T.deq(ns.Conditions.Rule(key), { boss = { gray = { clauses = { { cond = "low" } } } } })
-    T.isnil(wordOf(Drawer, 1, "and"), "no more parts after a client one")
+    local plus = wordOf(Drawer, 1, "and")
+    if plus then
+        plus:Click()
+        T.eq(#Drawer.Slot().tabs.condition.keys, 0, "no more parts after a client one")
+        plus:Click()
+    end
     T.isnil(Drawer.Slot(), "the panel closed")
     wordOf(Drawer, 1, "clause"):Click()
     strip(Drawer).chip[Drawer.DROP]:Click()
