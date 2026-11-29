@@ -517,6 +517,15 @@ end
 
 -- The end the fall-off times from, and which route set it: "events" when an up
 -- started the clock, else "cast" (Daylight UI's own clock, h.endsAt).
+-- Whether the game says piece key's spell is not cast on an enemy, so its aura is
+-- your own buff (Grammar.Kind's harmful is false). An unknown answer is no.
+-- Grammar loads after this file.
+local function helpfulPiece(key)
+    local G = ns.Grammar
+    local kind = G and G.Kind and G.Kind(key)
+    return type(kind) == "table" and kind.harmful == false
+end
+
 local function endOf(h)
     local m = moments[tostring(h.id)]
     if m and m.ends then
@@ -712,6 +721,9 @@ local function holdDown(orig, h, up)
     local now = GetTime()
     local m = moments[tostring(h.id)]
     if m and not (m.up or (m.downAt and now - m.downAt < Effects.DOWN_GRACE)) then return orig(h, up) end
+    -- The cast route holds a debuff on your target, whose "down" comes before it
+    -- lands. Your own buff's "down" is real: Water Shield drops early as its orbs go.
+    if not m and helpfulPiece(h.id) then return orig(h, up) end
     local ends = endOf(h)
     if type(ends) ~= "number" or ends <= now then return orig(h, up) end
     orig(h, nil)
