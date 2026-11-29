@@ -1771,6 +1771,11 @@ Grammar.WORDING = {
     never = {},
     neverBoth = "can't both be true: %s",
     neverPart = "Not \"%s\": %s.",
+    -- A "+ and" tab with nothing to pick. Its reasons follow, one note each.
+    nothingJoins = "Nothing else can join this line.",
+    -- Several parts one reason stops: their words joined, quoted, as one %s.
+    neverJoin = "\", \"",
+    neverLast = "\" or \"",
     layerClash = "can't both be true: one is about its cooldown, the other about its buff",
     layerClashPlain = "can't both be true: one is about the spell, the other about its buff",
     -- Under a line its piece can't show (Grammar.HiddenNote), and the one-click fixes.

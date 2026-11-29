@@ -558,6 +558,36 @@ T.test("drawer: + and, another action, adds one; the panel says why for the rest
     noErrors()
 end)
 
+T.test("drawer: another action with nothing to offer says so once and groups the reasons", function()
+    local _, ns, AB, key = world({ L("cooldown", "fill", { value = { source = "time" },
+        clauses = { { cond = "inCombat" } } }) })
+    local Drawer = editor(ns, AB, key)
+    local G = ns.Grammar
+    local can, refused = G.LineActions(G.Kind(key),
+        { L("cooldown", "fill", { clauses = { { cond = "inCombat" } } }) }, {})
+    T.eq(#can, 0, "nothing joins this line")
+    T.truthy(#refused > 1)
+    anotherAction(Drawer, 1)
+    T.eq(#Drawer.Panel().Rows(), 0, "no choices")
+    local notes = Drawer.Panel().Notes()
+    T.eq(notes[1]:GetText(), G.WORDING.nothingJoins, "one plain sentence first")
+    -- One note per reason, each naming every action it stops.
+    local whys = {}
+    for _, r in ipairs(refused) do whys[r.why] = true end
+    local n = 0
+    for _ in pairs(whys) do n = n + 1 end
+    T.eq(#notes, 1 + n, "one note per reason")
+    for _, r in ipairs(refused) do
+        local found = false
+        for i = 2, #notes do
+            local text = notes[i]:GetText()
+            if text:find(r.why, 1, true) and text:find(G.ActionWords("cooldown", r.action), 1, true) then found = true end
+        end
+        T.truthy(found, r.action)
+    end
+    noErrors()
+end)
+
 T.test("drawer: three actions read naturally, fit the drawer's width, and take no fourth", function()
     local _, ns, AB, key = world({ L("blocked", "glow", { value = GOLD }), L("blocked", "pulse", { value = GOLD }),
         L("blocked", "flare") })

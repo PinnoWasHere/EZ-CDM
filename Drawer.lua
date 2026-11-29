@@ -2087,9 +2087,31 @@ local function showPanel()
         if k == Drawer.DROP then foot[#foot + 1] = k else keys[#keys + 1] = k end
     end
     local notes = {}
-    for _, r in ipairs(src.refused or {}) do
-        notes[#notes + 1] = { text = WORDING.neverPart:format(r.words or Grammar.ClauseWords(r.cond), r.why),
-            key = r.cond or r.action }
+    local refusedHere = src.refused or {}
+    if tabs and #keys == 0 and #foot == 0 and #refusedHere > 0 then
+
+        -- Nothing to pick: one plain sentence, then one note per reason.
+        notes[1] = { text = WORDING.nothingJoins, key = "nothing" }
+        local order, byWhy = {}, {}
+        for _, r in ipairs(refusedHere) do
+            if not byWhy[r.why] then
+                byWhy[r.why] = { key = r.cond or r.action }
+                order[#order + 1] = r.why
+            end
+            local g = byWhy[r.why]
+            g[#g + 1] = r.words or Grammar.ClauseWords(r.cond)
+        end
+        for _, why in ipairs(order) do
+            local g = byWhy[why]
+            local said = g[1]
+            for i = 2, #g do said = said .. (i == #g and WORDING.neverLast or WORDING.neverJoin) .. g[i] end
+            notes[#notes + 1] = { text = WORDING.neverPart:format(said, why), key = g.key }
+        end
+    else
+        for _, r in ipairs(refusedHere) do
+            notes[#notes + 1] = { text = WORDING.neverPart:format(r.words or Grammar.ClauseWords(r.cond), r.why),
+                key = r.cond or r.action }
+        end
     end
     Panel.Show(anchor, d, { id = def.id, word = word, keys = keys, current = src.current, kind = Grammar.Kind(shown),
         moment = src.moment, names = { [Drawer.DROP] = WORDING.dropClause }, foot = foot, notes = notes,
