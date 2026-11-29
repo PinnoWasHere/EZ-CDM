@@ -210,12 +210,12 @@ T.test("tour: each step lights an EZ-CDM part that is on screen, on the demo spe
         word = function() return token(ns, function(t) return t.piece and t.piece.kind == "link" end) end,
         line = function() return token(ns, function(t) return t.piece and t.piece.word == "line" end) end,
         recipe = function() return token(ns, function(t) return t.piece and t.piece.word == "recipe" end) end,
-        group = function() return token(ns, function(t) return t.piece and t.piece.word == "more" end) end,
-        report = function() return token(ns, function(t) return t.piece and t.piece.word == "more" end) end,
+        options = function() return token(ns, function(t) return t.piece and t.piece.word == "and" end) end,
+        more = function() return token(ns, function(t) return t.piece and t.piece.word == "more" end) end,
     }
     local order = {}
     for _, step in ipairs(ns.Tour.STEPS) do order[#order + 1] = step.id end
-    T.eq(table.concat(order, " "), "start pick drawer word line recipe group report")
+    T.eq(table.concat(order, " "), "start pick drawer word line recipe options more")
     for i, step in ipairs(ns.Tour.STEPS) do
         T.eq(DUI.Tour.StepId(), step.id, "step " .. i)
         if i > 2 then T.eq(ns.Drawer.Key(), demo, step.id .. ": the drawer shows the demo") end
@@ -408,7 +408,7 @@ local ENDINGS = {
         stub.LeaveCombat()
     end,
     error = function(DUI, ns)
-        stepOf(ns, "group").enter = function() error("a broken step") end
+        stepOf(ns, "options").enter = function() error("a broken step") end
         DUI.Tour.Next()
     end,
 }
@@ -443,7 +443,7 @@ T.test("tour: a /reload mid-tour removes the demo at the next login", function()
     local before = snap(AB)
     stub.RunTimers()
     local demo = ns.Tour.Demo()
-    walkTo(DUI, "group")
+    walkTo(DUI, "more")
     T.truthy(layout(AB).pieces[demo])
     local db = { dui = copy(DaylightUIDB), ez = copy(EZCDMDB) }
     DUI, ns = world(db)

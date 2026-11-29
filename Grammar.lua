@@ -1986,17 +1986,20 @@ Grammar.WORDING = {
         drawer = { title = "The drawer",
             text = "The sentences live in this drawer. The %s tab folds it away and back." },
         word = { title = "Change a word",
-            text = "Click a colored word to change it. Pick a new one in the row at the bottom. It saves at once." },
+            text = "Click a colored word to change it. A panel opens under it with the choices and a search box. "
+                .. "A pick saves at once." },
+        -- The Options row's "+ and" (%s).
+        options = { title = "How it looks",
+            text = "The quiet row under a sentence holds how it looks. %s adds a condition or another action." },
         line = { title = "Add a line",
             text = "%s starts a new sentence. Choose a moment, then what happens." },
         recipe = { title = "Use a recipe",
             text = "%s adds ready-made lines, like %s.",
             -- With the demo spell: the link, the recipe the tour put on it.
             demo = "%s adds ready-made lines. The tour just added %s, so its lines appeared above." },
-        group = { title = "Rules for the group",
-            text = "%s sets a rule for every spell in the group, like %s." },
-        report = { title = "Something wrong?",
-            text = "%s puts your layout in a box to copy. Paste it into a bug report." },
+        -- ••• (%s), then its three actions (%s each).
+        more = { title = "The rest",
+            text = "%s holds the rest: %s, %s, and %s to paste into a bug report." },
         -- The skipped line: the settings row (%s) and EZ-CDM's section under
         -- Plugins in /dui (%s).
         skipped = "Tour skipped. %s under %s in /dui shows it again.",
