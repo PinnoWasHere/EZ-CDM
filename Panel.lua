@@ -270,7 +270,7 @@ function Panel.Columns()
         if not seen[k] then rest[#rest + 1] = k end
     end
     if #rest > 0 then
-        if #groups == 0 then groups[1] = { key = "other", heading = "", keys = {} } end
+        if #groups == 0 then groups[1] = { key = "other", heading = shown.title or "", keys = {} } end
         local last = groups[#groups].keys
         for _, k in ipairs(rest) do last[#last + 1] = k end
     end
@@ -324,7 +324,7 @@ function Panel.Fill()
     local query = shown.query or ""
     if query:find("%S") then
         -- The matches, one under another, plain names only.
-        local found = Grammar.Find(shown.word, query, shown.keys, shown.kind, shown.moment)
+        local found = Grammar.Find(shown.word, query, shown.keys, shown.kind, shown.moment, shown.names)
         for _, k in ipairs(found) do
             row(k, nameOf(k), edge, y, inner)
             y = y - Panel.ROW

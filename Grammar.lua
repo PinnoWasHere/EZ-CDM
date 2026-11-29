@@ -1741,7 +1741,8 @@ Grammar.WORDING = {
     -- there where it differs from its sentence start: %s is the power name, # the
     -- number. A form's name there is its clause, capitalized.
     groups = { spell = "The spell", target = "My target", me = "Me", effects = "Effects", icon = "Icon",
-               alerts = "Alerts" },
+               alerts = "Alerts", when = "When", layout = "Layout", form = "Forms",
+               recipe = "Recipes", fillSource = "Fill with", shows = "Show it", seconds = "Seconds" },
     panel = {
         chargesLeft = "Charges down to #",
         hasTarget = "Have a target", targetEnemy = "Is an enemy", targetBoss = "Is a boss",
@@ -2090,7 +2091,19 @@ Grammar.GROUPS = {
             "nosweep", "nogcd", "numbers" } },
         { key = "alerts", keys = { "sound", "screen" } },
     },
+    -- The whole group's words, as the drawer keys them (Drawer GROUP_KEYS). Two
+    -- columns, so the long "keep" row fits beside the rest in 632 px.
+    group = {
+        { key = "when", keys = { "combat", "target", "group", "mounted", "where:instance", "where:world" } },
+        { key = "layout", keys = { "keep" } },
+    },
 }
+
+-- The panel's group list for word: its own, a moment's for a condition, else none.
+local function groupsFor(word)
+    if word == "condition" then return Grammar.GROUPS.moment end
+    return Grammar.GROUPS[word] or {}
+end
 
 -- Everyday words a player may search for, per choice. They find a choice and are
 -- never shown. A form's words are FIND.form's.
@@ -2168,9 +2181,10 @@ local function momentOf(word, key)
     return key
 end
 
--- The group key a choice is in, or nil. word is "moment", "condition" or "action".
+-- The group key a choice is in, or nil. word is "moment", "condition", "action" or
+-- "group"; any other word has no groups.
 function Grammar.GroupOf(word, key)
-    local groups = Grammar.GROUPS[word == "action" and "action" or "moment"]
+    local groups = groupsFor(word)
     key = momentOf(word, key)
     for _, g in ipairs(groups) do
         if indexOf(g.keys, key) then return g.key end
@@ -2207,13 +2221,16 @@ function Grammar.FindWords(word, key)
 end
 
 -- The keys a search finds, in keys' order: those whose panel name or hidden words
--- hold the query, any case. An empty query finds them all.
-function Grammar.Find(word, query, keys, kind, moment)
+-- hold the query, any case. An empty query finds them all. names[k], when given,
+-- is a choice's own name, searched in place of its panel name and hidden words.
+function Grammar.Find(word, query, keys, kind, moment, names)
     local q = type(query) == "string" and query:lower():match("^%s*(.-)%s*$") or ""
     local out = {}
     for _, k in ipairs(type(keys) == "table" and keys or {}) do
-        local hit = q == "" or Grammar.PanelName(word, k, nil, kind, moment):lower():find(q, 1, true) ~= nil
-        for _, w in ipairs(hit and {} or Grammar.FindWords(word, k)) do
+        local own = type(names) == "table" and names[k] or nil
+        local name = own or Grammar.PanelName(word, k, nil, kind, moment)
+        local hit = q == "" or name:lower():find(q, 1, true) ~= nil
+        for _, w in ipairs((hit or own) and {} or Grammar.FindWords(word, k)) do
             hit = hit or w:lower():find(q, 1, true) ~= nil
         end
         if hit then out[#out + 1] = k end
@@ -2224,7 +2241,7 @@ end
 -- keys in their panel groups: { { key, heading, keys } } in group order, a group
 -- with none of them left out. A key in no group is left out too.
 function Grammar.PanelGroups(word, keys)
-    local list = Grammar.GROUPS[word == "action" and "action" or "moment"]
+    local list = groupsFor(word)
     local by = {}
     for _, k in ipairs(type(keys) == "table" and keys or {}) do
         local g = Grammar.GroupOf(word, k)

@@ -535,10 +535,14 @@ local function strip(Drawer)
             end
         end
     end
-    -- A moment, condition or action word's choices are in the panel.
+    -- A moment, condition, action, group, form or recipe word's choices are in the panel.
     for _, r in ipairs(Drawer.Panel().Rows()) do
         out.keys[#out.keys + 1] = tostring(r.key)
         out.chip[r.key] = r
+    end
+    out.panel = Drawer.Panel().Id()
+    for _, n in ipairs(Drawer.Panel().Notes()) do
+        if n.key == "shared" then out.note = n:GetText() end
     end
     -- An Options value's are in Daylight UI's menu.
     local W = DaylightUI.Widgets
@@ -946,10 +950,10 @@ T.test("drawer strip: shows only while a word is picked, else only the hint", fu
     T.eq(Drawer.Panel().Id(), "line:1:action")
     pick(Drawer, "hide")
     noStrip(Drawer, "after a pick that writes")
-    -- Any other word still opens the strip.
+    -- A group word opens the panel too.
     addLink(Drawer, "group"):Click()
-    T.eq(strip(Drawer).heading, Drawer.HEADINGS.group, "a group word's strip")
-    T.falsy(Drawer.Panel().IsOpen())
+    T.eq(Drawer.Panel().Id(), "group:+", "a group word's panel")
+    T.isnil(strip(Drawer).heading, "no strip beside it")
     -- A change of spell.
     Ed.Select(k.clap)
     noStrip(Drawer, "another spell")
@@ -1190,9 +1194,13 @@ T.test("drawer group words: shown only when set; + a rule for its whole group ad
     T.eq(Drawer.ADD_GROUP, "A rule for its whole group")
     local before = dump({ clap = pieceOf(k.clap), wall = pieceOf(k.wall), rend = pieceOf(k.rend) })
     addLink(Drawer, "group"):Click()
-    T.eq(strip(Drawer).heading, "Choose for the whole group:")
+    T.eq(strip(Drawer).panel, "group:+", "the panel, under •••")
+    local heads = {}
+    for _, h in ipairs(Drawer.Panel().Heads()) do heads[#heads + 1] = h:GetText() end
+    T.eq(table.concat(heads, " "), "WHEN LAYOUT", "the group words in two columns")
+    T.eq(stub.Text(strip(Drawer).chip.combat.text), "Only show it in combat", "a row is its plain name")
     local note = ns.Draft.SHARED:format("Rend and Shield Wall")
-    T.eq(strip(Drawer).note, note, "the group strip names the others first")
+    T.eq(strip(Drawer).note, note, "the group panel names the others first")
     pick(Drawer, "combat")
     T.eq(pieceOf(k.clap).parent, k.rend, "still in Rend's group")
     T.eq(chainOf(k.rend).combat, true, "the word is on the group")
@@ -1220,7 +1228,9 @@ T.test("drawer group words: shown only when set; + a rule for its whole group ad
     T.eq(chainOf(k.rage).where, "instance")
     T.eq(blocksWith(Drawer, "group")[1].said, "Only in dungeons and raids.")
     blocksWith(Drawer, "group")[1].tokens[1]:Click()
-    T.eq(keysText(strip(Drawer).keys), "where:instance combat target group mounted where:world keep")
+    T.eq(keysText(strip(Drawer).keys), "combat target group mounted where:instance where:world keep",
+        "the panel's column order, the current one lit")
+    T.truthy(strip(Drawer).chip["where:instance"].on)
     pick(Drawer, "where:world")
     T.eq(chainOf(k.rage).where, "world")
     addLink(Drawer, "group"):Click()
@@ -1347,7 +1357,7 @@ T.test("drawer shows: What it shows reads the card's pick, and a pick writes it 
     T.eq(b.said, "Show its cooldown.", "set to Cooldown")
     T.eq(cardReads(AB, "track"), "cooldown", "the card reads the same")
     w:Click()
-    T.eq(strip(Drawer).heading, "Choose what it shows:")
+    T.eq(strip(Drawer).panel, "shows", "the panel, under its word")
     T.eq(keysText(strip(Drawer).keys), "both cooldown buff", "the card's three, in its order")
     T.truthy(strip(Drawer).chip.cooldown.on, "the current one lit")
     local log, unspy = spyWrites(AB)
@@ -1513,7 +1523,7 @@ T.test("drawer look: the cooldown's sweep and the almost-ready color, on cooldow
         "Daylight UI's own seconds")
     T.eq(optionsText(Drawer, 3), "Color: Daylight's color", "and its color")
     wordOf(Drawer, 3, "seconds"):Click()
-    T.eq(strip(Drawer).heading, "Choose how many seconds:")
+    T.truthy(strip(Drawer).panel, "the panel, under its word")
     T.eq(#strip(Drawer).keys, 10, "1 to 10, as the card's slider")
     pick(Drawer, 5)
     T.eq(pieceOf(k.clap).look.lowAt, 5)
@@ -1696,15 +1706,14 @@ end)
 T.test("drawer polish: plain words are one run per line, so a gap is one space", function()
     local _, _, Drawer, _, k, _, Ed = editorWorld()
     Ed.Select(k.clap)
-    addLink(Drawer, "form"):Click()
-    local heading
+    local hint
     for _, b in ipairs(Drawer.Parts().stripStack.pieces) do
-        if b:IsShown() and b.tokens and not b.choices and not b.shared then heading = b end
+        if b:IsShown() and b.hint then hint = b end
     end
-    T.eq(heading.said, "Choose a form:")
+    T.eq(hint.said, Drawer.HINT)
     local shown = {}
-    for _, t in ipairs(heading.tokens) do shown[#shown + 1] = stub.Text(t.text) end
-    T.deq(shown, { "Choose a form:" }, "one font string, Daylight UI's own spacing")
+    for _, t in ipairs(hint.tokens) do shown[#shown + 1] = stub.Text(t.text) end
+    T.deq(shown, { Drawer.HINT }, "one font string, Daylight UI's own spacing")
     noErrors()
 end)
 
@@ -1770,28 +1779,19 @@ T.test("drawer sound menu: a pick previews the sound and still picks it", functi
     noErrors()
 end)
 
-T.test("drawer polish: the chip strip wraps inside the drawer's width", function()
-    local DUI, _, Drawer, _, k, _, Ed = editorWorld()
+T.test("drawer polish: the group words' panel holds every row inside its width", function()
+    local _, _, Drawer, _, k, _, Ed = editorWorld()
     Ed.Select(k.clap)
-    -- A stale scroll width, wider than the drawer, must not widen the rows.
-    Drawer.Parts().stripStack.scroll:SetWidth(2000)
-    -- The group words are the longest strip.
+    -- The group words are the longest names.
     addLink(Drawer, "group"):Click()
-    local inner = Drawer.Frame():GetWidth() - 2 * DUI.Win.EDGE
-    local lines, right = {}, 0
-    for _, b in ipairs(Drawer.Parts().stripStack.pieces) do
-        if b:IsShown() and b.choices then
-            for _, t in ipairs(b.tokens) do
-                local _, _, _, x, y = t:GetPoint(1)
-                lines[y] = true
-                right = math.max(right, x + t:GetWidth())
-            end
-        end
+    local P = Drawer.Panel()
+    local width = P.Frame():GetWidth()
+    T.truthy(#P.Rows() == 7, "every group word")
+    for _, r in ipairs(P.Rows()) do
+        local _, _, _, x = r:GetPoint(1)
+        T.truthy(x + r:GetWidth() <= width + 0.5, stub.Text(r.text) .. " inside the panel")
+        T.truthy(r.text:GetStringWidth() <= r:GetWidth(), stub.Text(r.text) .. " fits its row")
     end
-    local n = 0
-    for _ in pairs(lines) do n = n + 1 end
-    T.truthy(n > 1, "the chips wrap: " .. n .. " lines")
-    T.truthy(right <= inner, "the last chip ends inside the drawer: " .. right .. " <= " .. inner)
     noErrors()
 end)
 
@@ -2140,15 +2140,21 @@ T.test("drawer recipes: + a recipe opens chips of the fitting recipes; a pick me
     T.eq(table.concat(order, " "), "line:add recipe:add more:add")
     link:Click()
     local s = strip(Drawer)
-    T.eq(s.heading, "Choose a recipe:")
+    T.eq(s.panel, "recipe:+", "the panel, under Recipes")
+    local heads = Drawer.Panel().Heads()
+    T.eq(#heads, 1)
+    T.eq(heads[1]:GetText(), "RECIPES", "one column under its heading")
     T.eq(keysText(s.keys), table.concat(G.Recipes(G.Kind(k.clap)), " "), "exactly the recipes that fit")
     T.eq(keysText(s.keys), "readyAlert outOfWay dimCooling canCast manaCheck almostThere nowUsable missingReminder fightOnly")
-    T.eq(stub.Text(s.chip.readyAlert.text), "Ready alert", "the chip names the recipe")
+    T.eq(stub.Text(s.chip.readyAlert.text), "Ready alert", "the row names the recipe")
     T.eq(Drawer.Slot().kind, "recipe")
-    -- The same chips as every other strip.
-    T.eq(s.chip.readyAlert.piece.kind, "chip")
+    -- Search finds a recipe by its name.
+    Drawer.Panel().Search():SetText("mana")
+    T.deq(Drawer.Panel().Matches(), { "manaCheck" }, "typing finds it")
+    Drawer.Panel().Search():SetText("")
     pick(Drawer, "readyAlert")
-    T.eq(Drawer.Slot().kind, "recipe", "a pick leaves the strip open")
+    T.eq(Drawer.Slot().kind, "recipe", "a pick leaves the panel open")
+    T.eq(Drawer.Panel().Id(), "recipe:+")
     T.eq(pieceOf(k.clap).readyGlow, true)
     T.eq(pieceOf(k.clap).readySound, "file:568016", "Daylight UI's Proc sound")
     -- The glow is replaced by one in the accent, which Daylight UI 2.2.6 writes back.
@@ -2189,9 +2195,7 @@ local function copyLink(Drawer) return addLink(Drawer, "report") end
 T.test("drawer report: behind ••• while Daylight UI has its copy box", function()
     local DUI, ns, Drawer, _, k, _, Ed = editorWorld()
     T.truthy(DUI.Profiles.ShowText, "the pinned Daylight UI has the box")
-    T.truthy(copyLink(Drawer), "the empty drawer has it")
-    local b = blockWith(Drawer, "adds")
-    T.eq(#b.tokens, 1, "the empty drawer has ••• alone")
+    T.isnil(blockWith(Drawer, "adds"), "the empty drawer shows no buttons")
     T.eq(ns.Grammar.WORDING.copyReport, "Copy report")
     Ed.Select(k.clap)
     T.truthy(copyLink(Drawer), "a spell's drawer has it too")
@@ -2209,6 +2213,7 @@ T.test("drawer report link: absent when ShowText doesn't resolve, back when it d
     T.isnil(blockWith(Drawer, "adds"), "no buttons with nothing picked")
     T.truthy(ns.Bridge.Ready(), "EZ-CDM stays on")
     DUI.Profiles.ShowText = keep
+    Ed.Select(k.clap)
     Drawer.Refresh()
     T.truthy(copyLink(Drawer), "back once it resolves")
     local listed = false
@@ -2235,10 +2240,10 @@ T.test("drawer report link: a click hands the box its title, hint and an EZCDM1 
 end)
 
 T.test("drawer report link: in combat a click opens nothing", function()
-    local DUI, _, Drawer, _, _, _, Ed = editorWorld()
+    local DUI, _, Drawer, _, k, _, Ed = editorWorld()
     local calls = 0
     DUI.Profiles.ShowText = function() calls = calls + 1 end
-    Ed.Select(nil)
+    Ed.Select(k.clap)
     local link = copyLink(Drawer)
     stub.combat = true
     link:Click()
@@ -2411,8 +2416,7 @@ T.test("drawer strip closes: the same word again, another word switches it, a sp
     T.eq(Drawer.Slot().kind, "action", "a click on another word moves the panel")
     T.eq(P.Id(), "line:1:action")
     addLink(Drawer, "group"):Click()
-    T.eq(strip(Drawer).heading, Drawer.HEADINGS.group, "a strip word takes over")
-    T.falsy(P.IsOpen(), "and the panel closes")
+    T.eq(P.Id(), "group:+", "the group panel takes over")
     wordOf(Drawer, 1, "action"):Click()
     T.truthy(P.IsOpen())
     Ed.Select(k.rend)
@@ -2448,8 +2452,10 @@ T.test("drawer strip closes: a press in empty drawer space or outside it, not on
     addLink(Drawer, "group"):Click()
     T.truthy(Drawer.Slot())
     -- A chip, a word, the + links, a remove button and the scroll bars are controls.
-    pressOn(Drawer, strip(Drawer).chip.target, "stripStack")
-    T.truthy(Drawer.Slot(), "a press on a chip keeps it")
+    stub.MouseEnter(Drawer.Panel().Frame())
+    stub.FireEvent("GLOBAL_MOUSE_DOWN", "LeftButton")
+    stub.MouseLeave(Drawer.Panel().Frame())
+    T.truthy(Drawer.Slot(), "a press on the panel keeps it")
     pick(Drawer, "target")
     T.truthy(Drawer.Slot() and chainOf(k.rend).target, "and the click still picks")
     pressOn(Drawer, wordOf(Drawer, 1, "moment"), "bodyStack")

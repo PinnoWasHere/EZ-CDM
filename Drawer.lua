@@ -55,7 +55,11 @@ Drawer.COLOR_WORDS = { accent = WORDING.optionColors.accent, default = WORDING.d
 Drawer.DROP = "\1drop"
 -- The words whose choices open in the panel, and what Grammar calls them there.
 -- "+ and" opens it on its tab's word.
-Drawer.PANEL = { moment = "moment", clause = "condition", ["and"] = "condition", action = "action" }
+Drawer.PANEL = { moment = "moment", clause = "condition", ["and"] = "condition", action = "action",
+    group = "group", form = "form", recipe = "recipe", fillSource = "fillSource", shows = "shows",
+    seconds = "seconds" }
+-- Panel words whose choices take their names from the word's own values.
+local OWN_NAMES = { group = true, form = true, recipe = true, fillSource = true, shows = true, seconds = true }
 -- A flare's sound word for Proc Alerts' own sound.
 Drawer.FLARE_SOUND = "\1procs"
 
@@ -917,11 +921,6 @@ local function drop(k)
     t.onPick(k)
 end
 
--- Group words apply to the whole group: a note names the others in it.
-local function sharedNote(s)
-    local text = Draft.GroupNote(shown)
-    if text then words(s, { { text = text, size = "small", color = "LABEL" } }).shared = true end
-end
 
 -- The number strip: Daylight UI's number box, and its range under it.
 local function makeNumber(parent)
@@ -1007,7 +1006,6 @@ local function fillStrip()
     s:Begin()
     if slot and not Drawer.PANEL[slot.kind] then
         words(s, { { text = slot.heading, size = "small", color = "LABEL" } })
-        if slot.kind == "group" then sharedNote(s) end
         if slot.kind == "number" then
             numberStrip(s, slot)
         else
@@ -1910,12 +1908,12 @@ local function groupLines(s, rules)
         whereSet = whereSet or y:find("^where:") ~= nil
     end
     for _, k in ipairs(set) do
-        -- Its own word, then every word not set yet. "where" takes one value, so
-        -- its other value is offered only in its own strip.
-        local keys = { k }
+        -- Its own word and every word not set yet, in their order. "where" takes one
+        -- value, so its other value is offered only in its own panel.
+        local keys = {}
         local isWhere = k:find("^where:") ~= nil
         for _, x in ipairs(GROUP_KEYS) do
-            if x ~= k and not taken[x] and (not x:find("^where:") or isWhere or not whereSet) then
+            if x == k or (not taken[x] and (not x:find("^where:") or isWhere or not whereSet)) then
                 keys[#keys + 1] = x
             end
         end
@@ -1980,10 +1978,10 @@ local function formLines(s, kind, rules)
     end
 end
 
--- An add link's strip, built on every draw. The open one takes the fresh choices, so
--- what was just added is gone from it.
+-- An add button's panel, built on every draw. The open one takes the fresh choices, so
+-- what was just added is gone from it, and it stays open for the next pick.
 local function adder(id, def)
-    def.writes = true
+    def.writes, def.stays = true, true
     drawn[id] = true
     if slot and slot.id == id then
         slot = def
@@ -2128,10 +2126,12 @@ end
 -- The choice panel, for a moment, condition or action word
 -- ---------------------------------------------------------------------
 
--- A pick in the panel: the same write as the word's strip chip, and the panel closes.
+-- A pick in the panel: the same write as the word's strip chip. The panel closes,
+-- but an add button's stays open for the next pick, and a group or form word's
+-- follows the word it picked.
 local function panelPick(def, k)
     if slot ~= def then return end
-    slot = nil
+    if not (def.stays or def.follow) then slot = nil end
     def.picked = k
     def.onPick(k)
 end
@@ -2184,8 +2184,16 @@ local function showPanel()
                 key = r.cond or r.action }
         end
     end
+    local names, title = { [Drawer.DROP] = WORDING.dropClause }, nil
+    if OWN_NAMES[def.kind] then
+        for _, k in ipairs(keys) do names[k] = upper(def.values[k] or tostring(k)) end
+        title = WORDING.groups[def.kind]
+    end
+    -- A group word applies to every spell in the group: the note names the others.
+    local shared = def.kind == "group" and Draft.GroupNote(shown)
+    if shared then table.insert(notes, 1, { text = shared, key = "shared" }) end
     Panel.Show(anchor, d, { id = def.id, word = word, keys = keys, current = src.current, kind = Grammar.Kind(shown),
-        moment = src.moment, names = { [Drawer.DROP] = WORDING.dropClause }, foot = foot, notes = notes,
+        moment = src.moment, names = names, title = title, foot = foot, notes = notes,
         tabs = tabs, tab = def.tab,
         onTab = function(k)
             if slot ~= def then return end
@@ -2320,14 +2328,6 @@ local function spellBody(s, key)
     end
 end
 
--- With no spell shown, ••• alone, holding Copy report.
-local function emptyButtons(s)
-    if not Bridge.CanShowText() then return end
-    local rare, addRare = rareActions()
-    addRare("report", Drawer.COPY_REPORT, copyReport)
-    buttonRow(s, { more = moreClick(rare) })
-end
-
 -- whole draws the spell; without the fold tab a header row folds it.
 local function fillBody(whole)
     local s = parts.bodyStack
@@ -2342,7 +2342,6 @@ local function fillBody(whole)
     if whole then
         if shown == nil then
             s:Text(Drawer.EMPTY, { gap = tab and 0 or pad() })
-            emptyButtons(s)
         else
             spellBody(s, shown)
         end
