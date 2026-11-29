@@ -602,7 +602,7 @@ local function rgb(fs)
     return { r, g, b }
 end
 
-T.test("drawer sentences: chosen words are Daylight UI's links in the accent, text in TEXT", function()
+T.test("drawer sentences: words are Daylight UI's links, when in blue, action in orange, joins in LABEL", function()
     local DUI, ns, Drawer, _, k, _, Ed = editorWorld()
     local links = 0
     local keepLink = DUI.Widgets.Link
@@ -617,14 +617,28 @@ T.test("drawer sentences: chosen words are Daylight UI's links in the accent, te
     end
     local m = wordOf(Drawer, 1, "moment")
     T.truthy(m.SetLabel and m.line, "a chosen word is Daylight UI's link, underline and all")
-    T.deq(rgb(m.text), { DUI.API.Accent() }, "in the accent")
+    local blue, orange = DUI.Style.GRADIENT[1], DUI.Style.GRADIENT[2]
+    T.deq(rgb(m.text), { blue[1], blue[2], blue[3] }, "the moment in the gradient's blue")
+    T.deq(rgb(wordOf(Drawer, 1, "action").text), { orange[1], orange[2], orange[3] }, "the action in its orange")
     T.eq(stub.Text(m.text), "When ready", "the moment is one phrase")
-    local plain
+    local plain = 0
+    local ink = DUI.API.Colors().LABEL
     for _, t in ipairs(sentences(Drawer)[1].tokens) do
-        if not t.piece.kind then plain = t end
+        if not t.piece.kind then
+            plain = plain + 1
+            T.truthy(t.SetLabel, "plain words are drawn as Daylight UI's link draws its text")
+            T.falsy(t:IsMouseEnabled(), "and take no mouse")
+            T.deq(rgb(t.text), { ink[1], ink[2], ink[3] }, "joining words in LABEL")
+        end
     end
-    local ink = DUI.API.Colors().TEXT
-    T.deq(rgb(plain.text), { ink[1], ink[2], ink[3] }, "plain words in TEXT")
+    T.truthy(plain > 0, "the sentence has joining words")
+    -- Daylight UI's own colors at paint time, never a copy.
+    local keep = DUI.Style.GRADIENT[1]
+    DUI.Style.GRADIENT[1] = { 0.2, 0.3, 0.4 }
+    ns.Drawer.Refresh()
+    T.deq(rgb(wordOf(Drawer, 1, "moment").text), { 0.2, 0.3, 0.4 }, "read from Style.GRADIENT")
+    DUI.Style.GRADIENT[1] = keep
+    ns.Drawer.Refresh()
     T.truthy(sentences(Drawer)[1].remove:IsShown(), "each line has Daylight UI's remove button")
     noErrors()
 end)
@@ -658,7 +672,110 @@ T.test("drawer options: each line's quiet second row, label: value, then + and",
     noErrors()
 end)
 
-T.test("drawer sentences: + add a line gives blanks as Daylight UI's chips, the first one open", function()
+-- Every piece of block b's first line: its top, height, text anchor and font, as one
+-- string, so a row of pieces that differ in any of them shows as two.
+local function pieceLooks(b)
+    local looks, seen = {}, {}
+    for _, t in ipairs(b.tokens) do
+        local _, _, _, _, y = t:GetPoint(1)
+        local fs = t.text
+        if y == 0 or (y and y > -10) then
+            local ap, rel, rp, ax, ay = fs:GetPoint(1)
+            local file, size, flags = fs:GetFont()
+            local look = table.concat({ "y=" .. tostring(y), "h=" .. tostring(t:GetHeight()),
+                tostring(ap) .. ">" .. tostring(rp) .. "@" .. tostring(ax) .. "," .. tostring(ay),
+                tostring(rel == t), tostring(file), "size=" .. tostring(size), "flags=" .. tostring(flags) }, " ")
+            if not seen[look] then
+                seen[look] = true
+                looks[#looks + 1] = look
+            end
+        end
+    end
+    return looks
+end
+
+T.test("drawer flow: every piece of a sentence and of its Options row shares one size and one baseline", function()
+    local DUI, _, Drawer, _, k, _, Ed = editorWorld()
+    Ed.Select(k.clap)
+    addLink(Drawer, "line"):Click()
+    pick(Drawer, "cooldown")
+    for i = 1, 3 do
+        local sb, ob = sentences(Drawer)[i], optionsOf(Drawer, i)
+        T.truthy(ob, "line " .. i .. " has its Options row")
+        for what, b in pairs({ sentence = sb, options = ob }) do
+            local looks = pieceLooks(b)
+            T.eq(#looks, 1, "line " .. i .. " " .. what .. ": one look for every piece: " .. table.concat(looks, " | "))
+        end
+        local _, bodySize = sb.tokens[1].text:GetFont()
+        T.eq(bodySize, DUI.Style.SIZE.body, "line " .. i .. ": the sentence is body")
+        local _, smallSize = ob.tokens[1].text:GetFont()
+        T.eq(smallSize, DUI.Style.SIZE.small, "line " .. i .. ": the Options row is small")
+    end
+    noErrors()
+end)
+
+T.test("drawer options: a line with only its moment has + and from the start, and its condition joins", function()
+    local DUI, ns, Drawer, _, k, _, Ed = editorWorld()
+    Ed.Select(k.clap)
+    local before = db()
+    addLink(Drawer, "line"):Click()
+    pick(Drawer, "cooldown")
+    T.eq(sentences(Drawer)[3].said, "While on cooldown, choose what happens.")
+    local o = optionsOf(Drawer, 3)
+    T.truthy(o, "an unfinished line has its Options row")
+    T.eq(#o.tokens, 1, "holding + and alone")
+    local plus = wordOf(Drawer, 3, "and")
+    T.eq(stub.Text(plus.text), "+ and")
+    local label = DUI.API.Colors().LABEL
+    T.deq(rgb(plus.text), { label[1], label[2], label[3] }, "in LABEL")
+    plus:Click()
+    local def = Drawer.Slot()
+    T.eq(def.tab, "condition", "it opens on a condition")
+    T.truthy(#def.tabs.condition.keys > 0, "conditions to add")
+    local cond = def.tabs.condition.keys[1]
+    pick(Drawer, cond)
+    local said = sentences(Drawer)[3].said
+    T.truthy(said:find("^While on cooldown and ") and said:find(", choose what happens%.$"), said)
+    T.eq(db(), before, "still a blank, so nothing written")
+    -- The action blank then offers the actions that take the condition; a pick writes the line.
+    wordOf(Drawer, 3, "action"):Click()
+    local blank = Drawer.Slot()
+    local rest = ns.Draft.Rules(k.clap).lines
+    local want = ns.Grammar.LineActions(ns.Grammar.Kind(k.clap),
+        { { moment = "cooldown", clauses = { { cond = cond } } } }, rest)
+    T.eq(table.concat(blank.keys, " "), table.concat(want, " "), "the actions that take it")
+    pick(Drawer, blank.keys[1])
+    local found
+    for _, l in ipairs(ns.Draft.Rules(k.clap).lines) do
+        if l.moment == "cooldown" and l.action == blank.keys[1] and l.clauses and l.clauses[1]
+            and l.clauses[1].cond == cond then found = l end
+    end
+    T.truthy(found, "the line writes with its condition")
+    noErrors()
+end)
+
+T.test("drawer options: + and's action tab on a line with no action picks its first", function()
+    local _, ns, Drawer, _, k, _, Ed = editorWorld()
+    Ed.Select(k.clap)
+    addLink(Drawer, "line"):Click()
+    pick(Drawer, "cooldown")
+    wordOf(Drawer, 3, "and"):Click()
+    local def = Drawer.Slot()
+    T.truthy(#def.tabs.action.keys > 0, "actions to pick")
+    Drawer.Panel().Tabs()[2]:Click()
+    T.eq(Drawer.Slot().tab, "action")
+    local a = Drawer.Slot().tabs.action.keys[1]
+    pick(Drawer, a)
+    local got
+    for _, l in ipairs(ns.Draft.Rules(k.clap).lines) do
+        if l.moment == "cooldown" and l.action == a then got = l end
+    end
+    T.truthy(got, "the blank takes the action and the line writes")
+    T.falsy(said(Drawer):find("choose what happens", 1, true), "no blank left: " .. said(Drawer))
+    noErrors()
+end)
+
+T.test("drawer sentences: + add a line gives blanks as plain words in the sentence, the first one open", function()
     local DUI, _, Drawer, _, k, _, Ed = editorWorld()
     Ed.Select(k.clap)
     local before = db()
@@ -667,13 +784,13 @@ T.test("drawer sentences: + add a line gives blanks as Daylight UI's chips, the 
     DUI.Widgets.Chip = function(...) chips = chips + 1; return keepChip(...) end
     addLink(Drawer, "line"):Click()
     DUI.Widgets.Chip = keepChip
-    T.truthy(chips > 0, "Daylight UI's W.Chip made the blanks")
+    T.eq(chips, 0, "no chip, no box")
     local blank = wordOf(Drawer, 3, "moment")
-    T.truthy(blank.SetOn and blank.FitWidth, "a blank is Daylight UI's chip")
+    T.truthy(blank.SetLabel and blank.line and not blank.SetOn, "a blank is Daylight UI's link")
     T.eq(stub.Text(blank.text), "choose a moment")
-    T.truthy(blank.on, "the blank whose strip is open is lit")
+    local blue = DUI.Style.GRADIENT[1]
+    T.deq(rgb(blank.text), { blue[1], blue[2], blue[3] }, "in its part's color")
     T.eq(stub.Text(wordOf(Drawer, 3, "action").text), "choose what happens")
-    T.falsy(wordOf(Drawer, 3, "action").on)
     T.eq(sentences(Drawer)[3].said, "choose a moment, choose what happens.", "[choose a moment], [choose what happens].")
     T.eq(Drawer.Panel().Id(), "line:3:moment", "its panel opened")
     T.eq(db(), before, "a blank writes nothing")
@@ -2379,7 +2496,7 @@ T.test("drawer sound menu: a pick plays its sound, and the menu opens again on i
 end)
 
 -- A right-click on a chosen word puts it back to its blank (docs/tasks/w1-batch-a-fixes.md 6).
-T.test("drawer right-click: a chosen word goes back to its blank chip; a blank stays", function()
+T.test("drawer right-click: a chosen word goes back to its blank; a blank stays", function()
     local DUI, _, Drawer, _, k, _, Ed = editorWorld()
     Ed.Select(k.clap)
     local moment = wordOf(Drawer, 1, "moment")
@@ -2396,9 +2513,9 @@ T.test("drawer right-click: a chosen word goes back to its blank chip; a blank s
     local blank
     for i = 1, #sentences(Drawer) do
         local w = wordOf(Drawer, i, "moment")
-        if w and w.SetOn then blank = w end
+        if w and stub.Text(w.text) == "choose a moment" then blank = w end
     end
-    T.truthy(blank, "a blank chip")
+    T.truthy(blank, "a blank")
     T.falsy(blank.__clicks and table.concat(blank.__clicks, " "):find("RightButtonUp", 1, true),
         "a blank has nothing to clear")
     -- The action word: the line keeps its moment.

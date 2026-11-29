@@ -2655,7 +2655,8 @@ end
 -- action order, and those left out with why: { { action, why } }. Each fits the
 -- moment, isn't on the line yet, can both show with every action on it, takes the
 -- line's clauses, can follow its client part, and no other line in all (the piece's
--- lines) does it at this moment. None once the line holds MAX_ACTIONS.
+-- lines) does it at this moment. None once the line holds MAX_ACTIONS. A line of row
+-- with no action yet clashes with none.
 function Grammar.LineActions(kind, row, all)
     local keys, refused = {}, {}
     local first = type(row) == "table" and row[1]
@@ -2671,7 +2672,7 @@ function Grammar.LineActions(kind, row, all)
             local probe = { moment = first.moment, action = a, n = first.n, clauses = first.clauses }
             local why
             for _, l in ipairs(row) do
-                if not why and actionsClash(l, probe) then
+                if not why and l.action ~= nil and actionsClash(l, probe) then
                     why = WORDING.neverAction:format(Grammar.ActionWords(l.moment, l.action),
                         Grammar.ActionWords(probe.moment, a))
                 end

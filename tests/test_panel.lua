@@ -475,14 +475,14 @@ T.test("panel held word: a link's underline stays drawn while its panel is open"
     noErrors()
 end)
 
-T.test("panel held word: a blank's chip stays lit while its panel is open", function()
+T.test("panel held word: a blank's underline stays while its panel is open", function()
     local _, _, Drawer = world()
     addLine(Drawer)
     local blank = wordOf(Drawer, 3, "moment")
-    T.truthy(blank.SetOn, "a chip")
-    T.truthy(blank.on, "lit while its panel is open")
+    T.truthy(blank.SetLabel and blank.line, "a link")
     T.truthy(Drawer.Panel().IsOpen())
-    T.isnil(Drawer.Panel().Held(), "a chip has no underline to hold")
+    T.eq(Drawer.Panel().Held(), blank, "its underline held")
+    T.truthy(blank.line:IsShown(), "drawn")
     noErrors()
 end)
 

@@ -476,7 +476,7 @@ T.test("engine drawer: + and adds a clause; a clause word changes or removes it"
     local Drawer = editor(ns, AB, key)
     local add = wordOf(Drawer, 1, "and")
     T.truthy(add, "+ and at the line's Options row")
-    T.eq(add.piece.kind, "add", "Daylight UI's link")
+    T.eq(add.piece.kind, "value", "Daylight UI's link, as the row's values")
     add:Click()
     T.eq(Drawer.Slot().tab, "condition", "on its condition tab")
     local keys = strip(Drawer).keys

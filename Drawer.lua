@@ -4,8 +4,9 @@ local _, ns = ...
 -- editor's spell tray, the same width. A tab on the tray's edge, the info panel's
 -- fold tab, opens and folds it. It follows the piece picked in the editor and shows
 -- that spell's lines. Each line is a calm sentence, then a quiet Options row: how it
--- looks or sounds (Grammar.RowOptions), and "+ and" at its end. A chosen word is
--- Daylight UI's link in the accent, a blank is its chip. A moment, condition or
+-- looks or sounds (Grammar.RowOptions), and "+ and" at its end. Every word is
+-- Daylight UI's link, a blank too, in its part's color (look.md, Sentence colors);
+-- the plain words between are its link with the mouse off. A moment, condition or
 -- action word opens the choice panel under it (Panel.lua), and so does "+ and", with
 -- two tabs: a condition or another action. A pick there writes the spell at once
 -- (Draft.Write) and closes it. An Options value opens its own picker: Daylight UI's
@@ -167,12 +168,23 @@ local function newBox(kind, parent)
     return b
 end
 
--- A word's look: "link" a chosen word, "add" a plain link, "value" an Options value
--- (a plain link), "chip" a blank, "num" or "words" an Options box.
+-- Plain words beside a control, by size: Daylight UI's link with the mouse off, so
+-- they share its font, height and baseline.
+local SAY = { body = "sayBody", small = "saySmall" }
+local SAY_SIZE = { sayBody = "body", saySmall = "small" }
+
+-- A word's look: "link" a sentence word, "value" an Options word, both in their own
+-- color; "add" Daylight UI's plain link; "chip" a strip choice; "num" or "words" an
+-- Options box; a SAY kind plain words.
 local function newWidget(kind, parent)
     if kind == "chip" then return Bridge.Chip(parent, "") end
     if BOX[kind] then return newBox(kind, parent) end
-    return Bridge.Link(parent, (kind == "add" or kind == "value") and "small" or "body", kind == "link")
+    if SAY_SIZE[kind] then
+        local w = Bridge.Link(parent, SAY_SIZE[kind], true)
+        w:EnableMouse(false)
+        return w
+    end
+    return Bridge.Link(parent, (kind == "add" or kind == "value") and "small" or "body", kind ~= "add")
 end
 
 local function label(w, kind, text)
@@ -208,15 +220,31 @@ end
 
 -- ---------------------------------------------------------------------
 -- Flowing words. A piece is { text, size, color, kind, onClick, id, on }: kind
--- "link", "add" or "chip" is one of Daylight UI's controls and never breaks;
--- plain text breaks between words. Controls side by side get the parts' gap.
+-- "link", "value", "add" or "chip" is one of Daylight UI's controls and never
+-- breaks; plain text breaks between words. Controls side by side get the parts' gap.
+-- In a block with a control, plain text is drawn as the link draws its text (SAY),
+-- so every piece of a line has one font, one height and one baseline.
 -- ---------------------------------------------------------------------
+
+-- Whether a block holds a control.
+local function mixed(pieces)
+    for _, p in ipairs(pieces) do
+        if p.kind then return true end
+    end
+    return false
+end
 
 local function flow(pieces, width)
     local bits, x, line, lineH = {}, 0, 0, 0
     local lastControl = false
+    local say = mixed(pieces)
     for _, p in ipairs(pieces) do
         local size = p.size or "body"
+        local sayKind = say and SAY[size] or nil
+        local function sized(text)
+            if sayKind then return widgetSize(sayKind, text) end
+            return measure(text, size)
+        end
         if p.kind then
             local w, h = widgetSize(p.kind, p.text)
             local before = lastControl and pad() or 0
@@ -229,8 +257,8 @@ local function flow(pieces, width)
         elseif not p.text:find("%S") then
             -- A bare space between two controls is the font's own space.
             if x > 0 then
-                local two = measure("x x", size)
-                x = x + math.max(0, two - measure("xx", size))
+                local two = sized("x x")
+                x = x + math.max(0, two - sized("xx"))
             end
             lastControl = false
         else
@@ -239,18 +267,19 @@ local function flow(pieces, width)
             local run, runW, runH = "", 0, 0
             local function emit()
                 if run == "" then return end
-                bits[#bits + 1] = { piece = p, text = run, x = x, line = line, w = runW, h = runH, size = size }
+                bits[#bits + 1] = { piece = p, text = run, x = x, line = line, w = runW, h = runH, size = size,
+                    say = sayKind }
                 x = x + runW
                 if runH > lineH then lineH = runH end
                 run, runW = "", 0
             end
             for text in string.gmatch(p.text, "%s*%S+%s*") do
-                local w, h = measure(run .. text, size)
+                local w, h = sized(run .. text)
                 if x + w > width and (run ~= "" or x > 0) then
                     emit()
                     x, line = 0, line + 1
                     text = text:gsub("^%s+", "")
-                    w, h = measure(text, size)
+                    w, h = sized(text)
                 end
                 run, runW, runH = run .. text, w, h
             end
@@ -261,10 +290,22 @@ local function flow(pieces, width)
     return bits, lineH, line + 1
 end
 
+-- The sentence's parts by color: "when" the moment and conditions in the gradient's
+-- blue, "act" the action in its orange (look.md, Sentence colors).
+local GRADIENT_END = { when = 1, act = 2 }
+
 local function paint(fs, color)
     if color == "accent" then
         fs:SetTextColor(API.Accent())
         return
+    end
+    if GRADIENT_END[color] then
+        local r, g, b = Bridge.GradientEnd(GRADIENT_END[color])
+        if r then
+            fs:SetTextColor(r, g, b)
+            return
+        end
+        color = "TEXT"
     end
     local ink = API.Colors()
     local c = ink[color or "TEXT"] or ink.TEXT
@@ -276,7 +317,8 @@ local finishBox
 
 local function makeWords(parent)
     local b = CreateFrame("Frame", nil, parent)
-    b.pool = { small = {}, body = {}, link = {}, add = {}, value = {}, chip = {}, num = {}, words = {} }
+    b.pool = { small = {}, body = {}, link = {}, add = {}, value = {}, chip = {}, num = {}, words = {},
+        sayBody = {}, saySmall = {} }
     b.remove = Bridge.RemoveButton(b)
     b.remove:SetPoint("TOPRIGHT", b, "TOPRIGHT", 0, 0)
     b.remove:SetScript("OnClick", function()
@@ -288,7 +330,7 @@ end
 
 local function token(b, bit)
     local p = bit.piece
-    local key = p.kind or bit.size
+    local key = p.kind or bit.say or bit.size
     local list = b.pool[key]
     b.n[key] = b.n[key] + 1
     local t = list[b.n[key]]
@@ -321,6 +363,8 @@ local function token(b, bit)
                     Drawer.Refresh()
                 end
             end)
+        elseif bit.say then
+            t = newWidget(bit.say, b)
         elseif p.kind then
             t = newWidget(p.kind, b)
             t:SetScript("OnClick", function(self, button)
@@ -361,7 +405,7 @@ local function words(s, pieces, opts)
     for _, list in pairs(b.pool) do
         for _, t in ipairs(list) do t:Hide(); t.piece = nil end
     end
-    b.n = { small = 0, body = 0, link = 0, add = 0, value = 0, chip = 0, num = 0, words = 0 }
+    b.n = { small = 0, body = 0, link = 0, add = 0, value = 0, chip = 0, num = 0, words = 0, sayBody = 0, saySmall = 0 }
     b.tokens = {}
     for _, bit in ipairs(bits) do
         local p = bit.piece
@@ -377,7 +421,12 @@ local function words(s, pieces, opts)
                 t.SetOn(p.on == true)
             elseif p.kind == "link" then
                 paint(t.text, p.color or "accent")
+            elseif p.kind == "value" then
+                paint(t.text, p.color or "TEXT")
             end
+        elseif bit.say then
+            t.SetLabel(bit.text)
+            paint(t.text, p.color or "TEXT")
         else
             t.text:SetText(bit.text)
             paint(t.text, p.color or "TEXT")
@@ -990,8 +1039,8 @@ local function fillStrip()
 end
 
 -- ---------------------------------------------------------------------
--- Sentences. Each line reads as Grammar.Describe says it; its chosen words are
--- links and its blanks chips, and each strip holds what Grammar.Words allows.
+-- Sentences. Each line reads as Grammar.Describe says it; its words are
+-- links, its blanks too, and each strip holds what Grammar.Words allows.
 -- ---------------------------------------------------------------------
 
 -- Each moment's phrase, the same on its chip and in the sentence.
@@ -1042,8 +1091,8 @@ local function dropClause(line, j)
 end
 
 -- A phrase as pieces, its number (#) a word of its own: the text before it, the
--- number word, and the text after it. Without a number, the phrase alone.
-local function withNumber(phrase, n, wordFor)
+-- number word, and the text after it, in color. Without a number, the phrase alone.
+local function withNumber(phrase, n, wordFor, color)
     local before, after = phrase:match("^(.-)" .. Grammar.NUMBER_MARK .. "(.*)$")
     if not before then return { wordFor(phrase) } end
     local out = {}
@@ -1051,7 +1100,7 @@ local function withNumber(phrase, n, wordFor)
     out[#out + 1] = wordFor(lead)
     if lead ~= before then out[#out + 1] = { text = before:sub(#lead + 1) } end
     out[#out + 1] = n
-    if after ~= "" then out[#out + 1] = { text = after } end
+    if after ~= "" then out[#out + 1] = { text = after, color = color } end
     return out
 end
 
@@ -1089,8 +1138,17 @@ local function retarget(line, moment, action, kind)
     if moment ~= line.moment then line.n = nil end
     line.moment, line.action = moment, action
     if action == "sound" and line.value == nil then line.value = firstSound() end
-    local ck = Grammar.ClauseRoot(line, kind)
     local C = ns.Conditions
+    -- With no action yet the clauses wait for one, less any its moment rules out.
+    if action == nil then
+        local mk = Grammar.MomentCondition(moment)
+        for j = #(type(line.clauses) == "table" and line.clauses or {}), 1, -1 do
+            local k = line.clauses[j].cond
+            if mk and (k == mk or C.Excludes(k, mk)) then dropClause(line, j) end
+        end
+        return
+    end
+    local ck = Grammar.ClauseRoot(line, kind)
     if not ck or C.Get(ck).secrecy == "client" then
         line.clauses = nil
     elseif type(line.clauses) == "table" then
@@ -1116,7 +1174,8 @@ local function leadOf(rules)
     end
 end
 
--- A word: a link for a chosen word, a chip for a blank, and the strip it opens.
+-- A word: a link, chosen or a blank, in color (the accent by default), and the
+-- strip or panel it opens.
 local function word(text, id, def, chosen, color)
     def.writes = def.writes ~= false
     drawn[id] = true
@@ -1126,8 +1185,7 @@ local function word(text, id, def, chosen, color)
         slot = def
         def.id, def.heading = id, Drawer.HEADINGS[def.kind] or ""
     end
-    return { kind = chosen and "link" or "chip", text = text, id = id, color = color, word = def.kind,
-        on = not chosen and slot ~= nil and slot.id == id,
+    return { kind = "link", text = text, id = id, color = color, word = def.kind,
         onClick = function() Drawer.Choose(id, def) end,
         onClear = chosen and def.clear and function()
             slot = nil
@@ -1155,7 +1213,7 @@ local function numberWord(id, key, n, set, off)
     local now = C.NumberOf(key, n)
     return word(tostring(now), id, { kind = "number", keys = {}, values = {}, current = now,
         range = C.Get(key).param, onPick = function(x) edit(function(r) set(r, x) end) end,
-        clear = function() edit(function(r) set(r, nil) end) end }, true, off)
+        clear = function() edit(function(r) set(r, nil) end) end }, true, off or "VALUE")
 end
 
 -- Each of a row's lines in r, by its line numbers.
@@ -1169,6 +1227,27 @@ local function removeLines(r, list)
     for p, x in ipairs(list) do sorted[p] = x end
     table.sort(sorted, function(a, b) return a > b end)
     for _, x in ipairs(sorted) do table.remove(r.lines, x) end
+end
+
+-- The clauses a line with no action yet may take after before: those any action at
+-- its moment could take, in registry order, and the ones none could, with why.
+local function anyActionClauses(kind, line, before, view)
+    local _, actions = wordsFor(kind)
+    local can, why = {}, {}
+    for _, a in ipairs(line.moment ~= nil and actions[line.moment] or {}) do
+        local probe = { moment = line.moment, action = a, n = line.n, clauses = before }
+        local keys, refused = Grammar.RowClauses(kind, { probe }, view)
+        for _, k in ipairs(keys) do can[k] = true end
+        for _, r in ipairs(refused) do
+            if not why[r.cond] then why[r.cond] = r end
+        end
+    end
+    local offered, refused = {}, {}
+    for _, c in ipairs(ns.Conditions.List()) do
+        if can[c.key] then offered[#offered + 1] = c.key
+        elseif why[c.key] then refused[#refused + 1] = why[c.key] end
+    end
+    return offered, refused
 end
 
 -- The clauses a row may take at clause j (a new one past the end): those every
@@ -1186,7 +1265,12 @@ local function rowClauseChoices(kind, lines, j)
     for x = j + 1, #clauses do later[clauses[x].cond] = true end
     local keys = {}
     if clauses[j] then keys[1] = clauses[j].cond end
-    local offered, refusedAll = Grammar.RowClauses(kind, probes, view)
+    local offered, refusedAll
+    if first.action == nil then
+        offered, refusedAll = anyActionClauses(kind, first, before, view)
+    else
+        offered, refusedAll = Grammar.RowClauses(kind, probes, view)
+    end
     for _, k in ipairs(offered) do
         if not later[k] and k ~= keys[1] then keys[#keys + 1] = k end
     end
@@ -1477,13 +1561,17 @@ local function lineOf(rules, row, a)
 end
 
 -- "+ and" at a line's end: its panel's two tabs, the conditions the line may take
--- next and the actions that may join it. nil while it can take neither.
+-- next and the actions that may join it. On a line with no action yet, the action
+-- tab picks its first. nil while it can take neither.
 local function andLink(kind, rules, row, lines)
     local first = lines[1]
+    local blankAction = first.action == nil
     local ck = Grammar.ClauseRoot(first, kind)
-    local clauses = ck and type(first.clauses) == "table" and first.clauses or {}
+    local clauses = (ck or blankAction) and type(first.clauses) == "table" and first.clauses or {}
     local ckeys, crefused = {}, {}
-    if ck and Grammar.RowTakesClauses(lines, kind) then ckeys, crefused = rowClauseChoices(kind, lines, #clauses + 1) end
+    if blankAction or (ck and Grammar.RowTakesClauses(lines, kind)) then
+        ckeys, crefused = rowClauseChoices(kind, lines, #clauses + 1)
+    end
     local akeys, arefused = Grammar.LineActions(kind, lines, rules.lines)
     for _, r in ipairs(arefused) do r.words = Grammar.ActionWords(first.moment, r.action) end
     local hasC, hasA = #ckeys + #crefused > 0, #akeys + #arefused > 0
@@ -1495,23 +1583,24 @@ local function andLink(kind, rules, row, lines)
                 edit(function(r) eachOf(r, row, function(l) setClause(l, #clauses + 1, k) end) end)
             end },
         action = { word = "action", keys = akeys, refused = arefused, moment = first.moment, off = not hasA,
-            onPick = function(k) addAction(first, k) end },
+            onPick = function(k)
+                if not blankAction then return addAction(first, k) end
+                edit(function(r) retarget(r.lines[row[1]], r.lines[row[1]].moment, k, kind) end)
+            end },
     } }
     -- It opens on a condition while there is one to add; a redraw keeps the tab.
     def.tab = ((#ckeys > 0 or not hasA) and hasC) and "condition" or "action"
     if slot and slot.id == id and slot.tab then def.tab = slot.tab end
     def.onPick = function(k) def.tabs[def.tab].onPick(k) end
-    local p = word(WORDING.addAnd, id, def, false)
-    p.kind, p.on = "add", nil
+    local p = word(WORDING.addAnd, id, def, false, "LABEL")
+    p.kind = "value"
     return p
 end
 
--- The quiet row under a finished line: its Options picks, "label: value", then
--- "+ and".
+-- The quiet row under every line: its Options picks, "label: value", then "+ and".
+-- A line not finished yet has no picks, so its row may hold "+ and" alone.
 local function optionsRow(s, kind, rules, row)
     local lines = rowLines(rules, row)
-    local first = lines[1]
-    if first.moment == nil or first.action == nil then return end
     local opts = Grammar.RowOptions(lines, kind)
     -- The spell's one opacity shows on its first fade line's row.
     local fadeAt, has = nil, false
@@ -1566,10 +1655,11 @@ local function sentence(s, kind, rules, row)
     local nWord = mk and C.Get(mk).param and numberWord(id .. "n", mk, line.n,
         function(r, x) eachOf(r, row, function(l) l.n = x end) end, off)
     for _, p in ipairs(withNumber(phrase, nWord, function(text)
-        return word(text, id .. "moment", momentDef, line.moment ~= nil, off)
-    end)) do pieces[#pieces + 1] = p end
-    -- "and" clauses, each its own word with its number. Each goes on every action's line.
-    local clauses = ck and type(line.clauses) == "table" and line.clauses or {}
+        return word(text, id .. "moment", momentDef, line.moment ~= nil, off or "when")
+    end, off or "when")) do pieces[#pieces + 1] = p end
+    -- "and" clauses, each its own word with its number. Each goes on every action's
+    -- line; a line with no action yet holds them for its first.
+    local clauses = (ck or line.action == nil) and type(line.clauses) == "table" and line.clauses or {}
     for j, cl in ipairs(clauses) do
         local keys, refused = rowClauseChoices(kind, lines, j)
         keys[#keys + 1] = Drawer.DROP
@@ -1585,12 +1675,12 @@ local function sentence(s, kind, rules, row)
         local c = C.Get(cl.cond)
         local w = c and c.param and numberWord(id .. "cn" .. j, cl.cond, cl.n,
             function(r, x) eachOf(r, row, function(l) l.clauses[j].n = x end) end, off)
-        pieces[#pieces + 1] = { text = " " .. WORDING.andWord .. " " }
+        pieces[#pieces + 1] = { text = " " .. WORDING.andWord .. " ", color = "LABEL" }
         for _, p in ipairs(withNumber(Grammar.ClauseWords(cl.cond, c and Grammar.NUMBER_MARK, kind), w, function(text)
-            return word(text, id .. "clause" .. j, def, true, off)
-        end)) do pieces[#pieces + 1] = p end
+            return word(text, id .. "clause" .. j, def, true, off or "when")
+        end, off or "when")) do pieces[#pieces + 1] = p end
     end
-    pieces[#pieces + 1] = { text = joint }
+    pieces[#pieces + 1] = { text = joint, color = "LABEL" }
     -- Each action: "A", "A and B", "A, B, and C".
     for p, x in ipairs(row) do
         local i, line = x, rules.lines[x]
@@ -1598,7 +1688,7 @@ local function sentence(s, kind, rules, row)
         if p > 1 then
             local sep = #row == 2 and " " .. WORDING.andWord .. " "
                 or (p == #row and ", " .. WORDING.andWord .. " " or ", ")
-            pieces[#pieces + 1] = { text = sep }
+            pieces[#pieces + 1] = { text = sep, color = "LABEL" }
         end
         -- The actions this one may become: any fitting the moment alone, else those that
         -- can stand with the line's other actions.
@@ -1616,6 +1706,14 @@ local function sentence(s, kind, rules, row)
             keys = { line.action }
             for _, a in ipairs(can) do keys[#keys + 1] = a end
             for _, r in ipairs(refused) do r.words = Grammar.ActionWords(line.moment, r.action) end
+        elseif line.action == nil and #clauses > 0 then
+            -- A blank on a line with clauses offers the actions that take them.
+            local rest = {}
+            for _, l in ipairs(rules.lines) do
+                if l ~= line then rest[#rest + 1] = l end
+            end
+            keys, refused = Grammar.LineActions(kind, { line }, rest)
+            for _, r in ipairs(refused) do r.words = Grammar.ActionWords(line.moment, r.action) end
         end
         pieces[#pieces + 1] = word(line.action and Grammar.ActionWords(line.moment, line.action) or WORDING.chooseWhat,
             id .. "action", {
@@ -1632,7 +1730,7 @@ local function sentence(s, kind, rules, row)
                     end
                 end)
             end },
-            line.action ~= nil, off)
+            line.action ~= nil, off or "act")
         local valued = line.moment ~= nil and line.action ~= nil and Grammar.ValueKind(line.moment, line.action) or nil
         if valued == "fill" then
             -- What it fills with stays in the sentence: "fill with remaining time".
@@ -1653,7 +1751,7 @@ local function sentence(s, kind, rules, row)
                         if k == own then v.source = nil else v.source = k end
                         r.lines[i].value = next(v) and v or nil
                     end)
-                end }, true, off)
+                end }, true, off or "VALUE")
         elseif line.action == "numbers" then
             -- The numbers' seconds stay in the sentence: "for the last 3 seconds".
             local at = line.at or Bridge.LookDefault("lowAt")
@@ -1662,16 +1760,16 @@ local function sentence(s, kind, rules, row)
                 keys[n] = n
                 values[n] = Grammar.Seconds(n)
             end
-            pieces[#pieces + 1] = { text = " " .. WORDING.lastSeconds .. " " }
+            pieces[#pieces + 1] = { text = " " .. WORDING.lastSeconds .. " ", color = "LABEL" }
             pieces[#pieces + 1] = word(Grammar.Seconds(at), id .. "seconds", {
                 kind = "seconds", keys = keys, values = values, current = at,
-                onPick = function(n) edit(function(r) r.lines[i].at = n end) end }, true, off)
+                onPick = function(n) edit(function(r) r.lines[i].at = n end) end }, true, off or "VALUE")
         end
     end
-    pieces[#pieces + 1] = { text = "." }
+    pieces[#pieces + 1] = { text = ".", color = "LABEL" }
     local b = words(s, pieces, { onRemove = function() edit(function(r) removeLines(r, row) end) end })
     b.line, b.lines = rowId(row), row
-    if finished then optionsRow(s, kind, rules, row) end
+    optionsRow(s, kind, rules, row)
     -- A look Daylight UI keeps away now: a one-shot look while its motion is off, a
     -- flare while Proc Alerts is off. Each once.
     local noted = {}

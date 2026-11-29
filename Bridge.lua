@@ -79,6 +79,8 @@ Bridge.NEEDS = {
     "DaylightUI.Widgets.Link",
     "DaylightUI.Widgets.Chip",
     "DaylightUI.Style.SIZE",
+    -- Drawer: the sentence's when and action words, the Daylight gradient's two ends
+    "DaylightUI.Style.GRADIENT",
     -- Drawer: the fold tab and its slide
     "DaylightUI.Motion.Slider",
     "DaylightUI.Style.BorderPx",
@@ -793,6 +795,13 @@ end
 -- Daylight UI's chip: a small rounded pill that lights on hover and fills with
 -- the accent while on (b.SetOn). b.FitWidth() sizes it; the caller sets OnClick.
 function Bridge.Chip(parent, text) return call("DaylightUI.Widgets.Chip", parent, text) end
+-- One end of the Daylight gradient as r, g, b, read at paint time: 1 its blue, 2 its
+-- orange. nil when this Daylight UI has no such end.
+function Bridge.GradientEnd(i)
+    local g = Bridge.Resolve("DaylightUI.Style.GRADIENT")
+    local c = type(g) == "table" and g[i]
+    if type(c) == "table" then return c[1], c[2], c[3] end
+end
 
 -- ---------------------------------------------------------------------
 -- The choice panel (Panel.lua): Daylight UI's menu parts, passed straight through
