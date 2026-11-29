@@ -632,7 +632,6 @@ T.test("drawer: right-click clears one action; the line's other words go to ever
     T.deq(ns.Conditions.Rule(key), { cantCast = { glow = true, flash = true } }, "the pulse alone goes")
     T.eq(sentences(Drawer)[1].said, "When not ready, glow and flash.")
     -- A clause goes on every action.
-    ns.Settings.Set("more", true)
     wordOf(Drawer, 1, "and"):Click()
     strip(Drawer).chip.inCombat:Click()
     local fight = { { cond = "inCombat" } }

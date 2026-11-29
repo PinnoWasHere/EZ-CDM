@@ -482,12 +482,38 @@ local function typeBox(text)
     box:ClearFocus()
 end
 
--- An add link: "line", "group" or "form".
+-- Daylight UI's open menu rows by key, or nil while no menu is open.
+local function menuRows()
+    local W = DaylightUI.Widgets
+    if not W.menuOwner then return nil end
+    local rows = {}
+    for i = 1, W.MENU_MAX_ROWS do
+        local r = W.MenuRow(i)
+        if r and r:IsShown() and r.key ~= nil then rows[r.key] = r end
+    end
+    return rows
+end
+
+-- A drawer button: "line", "recipe" or "more" (•••). "group", "form" and "report"
+-- sit behind •••: their stand-in clicks ••• and then that menu row. Each is nil while
+-- the drawer doesn't offer it.
 local function addLink(Drawer, kind)
     local b = blockWith(Drawer, "adds")
+    local found
     for _, t in ipairs(b and b.tokens or {}) do
         if t.piece and t.piece.word == kind then return t end
+        if t.piece and t.piece.word == "more" then found = t end
     end
+    if not found then return nil end
+    found:Click()
+    local rows = menuRows()
+    local row = rows and rows[kind]
+    DaylightUI.Widgets.CloseMenu()
+    if not row then return nil end
+    return { more = found, Click = function()
+        found:Click()
+        menuRows()[kind]:Click()
+    end }
 end
 
 -- The strip: its heading, chip keys in order, chips by key, or the hint alone.
@@ -833,7 +859,7 @@ T.test("drawer strip: lists exactly what Grammar.Words allows, the current one l
     Ed.Select(k.clap)
     local kind = G.Kind(k.clap)
     local moments, actions = {}, {}
-    for _, w in ipairs(G.Words(kind, { drawer = true })) do
+    for _, w in ipairs(G.Words(kind, { drawer = true, more = true })) do
         moments[#moments + 1] = w.moment
         actions[w.moment] = w.actions
     end
@@ -881,7 +907,7 @@ T.test("drawer strip: lists exactly what Grammar.Words allows, the current one l
     Ed.Select(k.shout)
     addLink(Drawer, "line"):Click()
     local shoutMoments = {}
-    for _, w in ipairs(G.Words(G.Kind(k.shout), { drawer = true })) do shoutMoments[#shoutMoments + 1] = w.moment end
+    for _, w in ipairs(G.Words(G.Kind(k.shout), { drawer = true, more = true })) do shoutMoments[#shoutMoments + 1] = w.moment end
     T.eq(keysText(strip(Drawer).keys), keysText(panelOrder(G, "moment", shoutMoments)), "a buff's moments")
     noErrors()
 end)
@@ -1160,7 +1186,8 @@ T.test("drawer group words: shown only when set; + a rule for its whole group ad
     Ed.Select(k.clap)
     T.eq(#blocksWith(Drawer, "group"), 0, "no group words while none is set")
     T.eq(#blocksWith(Drawer, "groupHead"), 0, "and no group heading")
-    T.eq(stub.Text(addLink(Drawer, "group").text), "+ a rule for its whole group")
+    T.truthy(addLink(Drawer, "group"), "behind •••")
+    T.eq(Drawer.ADD_GROUP, "A rule for its whole group")
     local before = dump({ clap = pieceOf(k.clap), wall = pieceOf(k.wall), rend = pieceOf(k.rend) })
     addLink(Drawer, "group"):Click()
     T.eq(strip(Drawer).heading, "Choose for the whole group:")
@@ -1633,13 +1660,36 @@ end)
 -- Polish seen in the screenshots
 -- ---------------------------------------------------------------------
 
-T.test("drawer polish: the add links stand apart by the parts' gap", function()
+T.test("drawer buttons: Add a line (the main one), Recipes, •••, a gap apart", function()
     local DUI, _, Drawer, _, k, _, Ed = editorWorld()
     Ed.Select(k.clap)
-    local line, group = addLink(Drawer, "line"), addLink(Drawer, "group")
-    local _, _, _, x1 = line:GetPoint(1)
-    local _, _, _, x2 = group:GetPoint(1)
-    T.eq(x2, x1 + line:GetWidth() + DUI.Win.Parts.GAP, "+ add a line, a gap, + a rule for its whole group")
+    local b = blockWith(Drawer, "adds")
+    local words = {}
+    for _, t in ipairs(b.tokens) do words[#words + 1] = t.piece.word end
+    T.eq(table.concat(words, " "), "line recipe more")
+    T.eq(stub.Text(b.tokens[1].text), "Add a line")
+    T.eq(stub.Text(b.tokens[2].text), "Recipes")
+    T.eq(stub.Text(b.tokens[3].text), "•••")
+    for i = 2, 3 do
+        local _, rel, _, x = b.tokens[i]:GetPoint(1)
+        T.eq(rel, b.tokens[i - 1], "beside the one before")
+        T.eq(x, DUI.Win.Parts.GAP, "a gap apart")
+    end
+    noErrors()
+end)
+
+T.test("drawer buttons: ••• holds the rare actions that apply, in order", function()
+    local _, _, Drawer, _, k, _, Ed = editorWorld()
+    Ed.Select(k.clap)
+    addLink(Drawer, "more"):Click()
+    local W = DaylightUI.Widgets
+    local keys = {}
+    for i = 1, W.MENU_MAX_ROWS do
+        local r = W.MenuRow(i)
+        if r and r:IsShown() and r.key ~= nil then keys[#keys + 1] = r.key end
+    end
+    W.CloseMenu()
+    T.eq(table.concat(keys, " "), "group form report", "a warrior has stances, so form too")
     noErrors()
 end)
 
@@ -2083,11 +2133,11 @@ T.test("drawer recipes: + a recipe opens chips of the fitting recipes; a pick me
         .. "While on cooldown, fade.")
     local link = addLink(Drawer, "recipe")
     T.truthy(link, "the recipe link")
-    T.eq(stub.Text(link.text), "+ a recipe")
-    -- Beside the other add links, after the group one, in the add link's look.
+    T.eq(stub.Text(link.text), "Recipes")
+    -- The second of the drawer's buttons.
     local order = {}
     for _, t in ipairs(blockWith(Drawer, "adds").tokens) do order[#order + 1] = t.piece.word .. ":" .. t.piece.kind end
-    T.eq(table.concat(order, " "), "line:add group:add recipe:add form:add")
+    T.eq(table.concat(order, " "), "line:add recipe:add more:add")
     link:Click()
     local s = strip(Drawer)
     T.eq(s.heading, "Choose a recipe:")
@@ -2133,25 +2183,18 @@ end)
 -- The "Copy report" link at the drawer's bottom
 -- ---------------------------------------------------------------------
 
--- The report link's widget, or nil.
-local function copyLink(Drawer)
-    local b = blockWith(Drawer, "copy")
-    return b and b.tokens and b.tokens[1]
-end
+-- Copy report behind •••, or nil.
+local function copyLink(Drawer) return addLink(Drawer, "report") end
 
-T.test("drawer report link: shown at the bottom while Daylight UI has its copy box", function()
+T.test("drawer report: behind ••• while Daylight UI has its copy box", function()
     local DUI, ns, Drawer, _, k, _, Ed = editorWorld()
     T.truthy(DUI.Profiles.ShowText, "the pinned Daylight UI has the box")
-    local last = body(Drawer)[#body(Drawer)]
-    T.truthy(last.copy, "the empty drawer ends on the link")
-    local link = copyLink(Drawer)
-    T.truthy(link and link.SetLabel, "Daylight UI's W.Link")
+    T.truthy(copyLink(Drawer), "the empty drawer has it")
+    local b = blockWith(Drawer, "adds")
+    T.eq(#b.tokens, 1, "the empty drawer has ••• alone")
     T.eq(ns.Grammar.WORDING.copyReport, "Copy report")
-    T.eq(link.piece.text, ns.Grammar.WORDING.copyReport)
     Ed.Select(k.clap)
-    last = body(Drawer)[#body(Drawer)]
-    T.truthy(last.copy, "a spell's drawer ends on it too, under the notes")
-    T.eq(#blocksWith(Drawer, "copy"), 1, "one link")
+    T.truthy(copyLink(Drawer), "a spell's drawer has it too")
     noErrors()
 end)
 
@@ -2161,13 +2204,13 @@ T.test("drawer report link: absent when ShowText doesn't resolve, back when it d
     DUI.Profiles.ShowText = nil
     T.falsy(ns.Bridge.ShowText("t", "h", "x"), "the Bridge answers nil")
     Ed.Select(k.clap)
-    T.isnil(blockWith(Drawer, "copy"), "no link with a spell")
+    T.isnil(copyLink(Drawer), "not with a spell")
     Ed.Select(nil)
-    T.isnil(blockWith(Drawer, "copy"), "no link with nothing picked")
+    T.isnil(blockWith(Drawer, "adds"), "no buttons with nothing picked")
     T.truthy(ns.Bridge.Ready(), "EZ-CDM stays on")
     DUI.Profiles.ShowText = keep
     Drawer.Refresh()
-    T.truthy(blockWith(Drawer, "copy"), "back once it resolves")
+    T.truthy(copyLink(Drawer), "back once it resolves")
     local listed = false
     for _, p in ipairs(ns.Bridge.OPTIONAL) do listed = listed or p == "DaylightUI.Profiles.ShowText" end
     T.truthy(listed, "listed in Bridge.OPTIONAL")
@@ -2421,8 +2464,8 @@ T.test("drawer strip closes: a press in empty drawer space or outside it, not on
     stub.MouseLeave(P.Rows()[1])
     stub.MouseLeave(P.Frame())
     T.truthy(Drawer.Slot() and P.IsOpen(), "a press on the panel keeps it")
-    pressOn(Drawer, addLink(Drawer, "group"), "bodyStack")
-    T.truthy(Drawer.Slot(), "a press on an add link keeps it")
+    pressOn(Drawer, addLink(Drawer, "line"), "bodyStack")
+    T.truthy(Drawer.Slot(), "a press on a button keeps it")
     pressOn(Drawer, sentences(Drawer)[1].remove, "bodyStack")
     T.truthy(Drawer.Slot(), "a press on a remove button keeps it")
     local bar = Drawer.Parts().stripStack.bar

@@ -210,8 +210,8 @@ T.test("tour: each step lights an EZ-CDM part that is on screen, on the demo spe
         word = function() return token(ns, function(t) return t.piece and t.piece.kind == "link" end) end,
         line = function() return token(ns, function(t) return t.piece and t.piece.word == "line" end) end,
         recipe = function() return token(ns, function(t) return t.piece and t.piece.word == "recipe" end) end,
-        group = function() return token(ns, function(t) return t.piece and t.piece.word == "group" end) end,
-        report = function() return token(ns, function(_, b) return b.copy end) end,
+        group = function() return token(ns, function(t) return t.piece and t.piece.word == "more" end) end,
+        report = function() return token(ns, function(t) return t.piece and t.piece.word == "more" end) end,
     }
     local order = {}
     for _, step in ipairs(ns.Tour.STEPS) do order[#order + 1] = step.id end

@@ -43,6 +43,7 @@ Drawer.ADD_GROUP = WORDING.addGroup
 Drawer.ADD_FORM = WORDING.addForm
 Drawer.ADD_RECIPE = WORDING.addRecipe
 Drawer.COPY_REPORT = WORDING.copyReport
+Drawer.MORE = WORDING.moreActions
 
 -- The strip's heading per kind of word.
 Drawer.HEADINGS = WORDING.headings
@@ -922,12 +923,6 @@ local function sharedNote(s)
     if text then words(s, { { text = text, size = "small", color = "LABEL" } }).shared = true end
 end
 
--- Whether the drawer offers advanced conditions (Settings "more").
-local function more()
-    local S = ns.Settings
-    return S ~= nil and S.Get("more") == true
-end
-
 -- The number strip: Daylight UI's number box, and its range under it.
 local function makeNumber(parent)
     local b = CreateFrame("Frame", nil, parent)
@@ -1054,7 +1049,7 @@ end
 -- the offered moments take.
 local function wordsFor(kind)
     local moments, actions, any, seen = {}, {}, {}, {}
-    local view = { drawer = true, more = more() }
+    local view = { drawer = true, more = true }
     for _, w in ipairs(Grammar.Words(kind, view)) do
         moments[#moments + 1] = w.moment
         for _, a in ipairs(w.actions) do seen[a] = true end
@@ -1258,7 +1253,7 @@ local function rowClauseChoices(kind, lines, j)
     local clauses = type(first.clauses) == "table" and first.clauses or {}
     local before = {}
     for x = 1, j - 1 do before[x] = clauses[x] end
-    local view = { drawer = true, more = more() }
+    local view = { drawer = true, more = true }
     local probes = {}
     for p, l in ipairs(lines) do probes[p] = { moment = l.moment, action = l.action, clauses = before } end
     local later = {}
@@ -1997,16 +1992,96 @@ local function adder(id, def)
     return def
 end
 
--- "+ add a line", "+ a rule for its whole group", "+ a recipe" and "+ hide it in a form …".
+-- The button row under the lines: Add a line, Recipes, •••, Daylight UI's buttons.
+local BUTTONS = { "line", "recipe", "more" }
+local BUTTON_TEXT = { line = Drawer.ADD_LINE, recipe = Drawer.ADD_RECIPE, more = Drawer.MORE }
+-- Daylight UI's own button height (Options/Widgets.lua W.Button).
+local BUTTON_H = 24
+
+local function makeButtons(parent)
+    local b = CreateFrame("Frame", nil, parent)
+    b.btn = {}
+    for _, word in ipairs(BUTTONS) do
+        local btn = API.Button(b, BUTTON_TEXT[word], BUTTON_H)
+        btn.FitWidth()
+        btn.piece = { kind = "add", word = word, text = BUTTON_TEXT[word] }
+        btn:SetScript("OnClick", function()
+            lift()
+            if btn.piece.onClick then btn.piece.onClick() end
+        end)
+        b.btn[word] = btn
+    end
+    API.MainButton(b.btn.line, true)
+    return b
+end
+
+-- Draws the button row. onClick[word] is each shown button's click; a word without
+-- one hides its button.
+local function buttonRow(s, onClick)
+    local any = false
+    for _, word in ipairs(BUTTONS) do any = any or onClick[word] ~= nil end
+    if not any then return end
+    local b = s:Piece("buttons", makeButtons, BUTTON_H, pad())
+    b.tokens = {}
+    local prev
+    for _, word in ipairs(BUTTONS) do
+        local btn = b.btn[word]
+        btn:ClearAllPoints()
+        if onClick[word] then
+            btn.piece.onClick = onClick[word]
+            if prev then btn:SetPoint("LEFT", prev, "RIGHT", pad(), 0)
+            else btn:SetPoint("TOPLEFT", b, "TOPLEFT", 0, 0) end
+            btn:Show()
+            b.tokens[#b.tokens + 1] = btn
+            prev = btn
+        else
+            btn.piece.onClick = nil
+            btn:Hide()
+        end
+    end
+    local more = b.btn.more
+    anchors["recipe:+"], anchors["group:+"], anchors["form:+"], anchors.more = b.btn.recipe, more, more, more
+    b.adds = true
+    return b
+end
+
+-- Copy report: Daylight UI's copy box with the bug report in it, while this Daylight
+-- UI has the box, and never in a fight.
+local function copyReport()
+    if InCombatLockdown() then return end
+    Bridge.ShowText(WORDING.copyReportTitle, WORDING.copyReportHint, ns.Report.Build())
+end
+
+-- ••• opens Daylight UI's menu of rare actions, those that apply.
+local function moreClick(choices)
+    if #choices.keys == 0 then return nil end
+    return function()
+        openMenu("more", choices.keys, choices.values, nil, function(k) choices.onPick[k]() end)
+    end
+end
+
+-- The rare actions behind •••: { keys, values, onPick }.
+local function rareActions()
+    local c = { keys = {}, values = {}, onPick = {} }
+    local function add(k, text, fn)
+        c.keys[#c.keys + 1] = k
+        c.values[k], c.onPick[k] = text, fn
+    end
+    return c, add
+end
+
+-- The buttons for the shown spell: Add a line, Recipes, ••• (a rule for its whole
+-- group, hide it in a form, copy report).
 local function addLinks(s, kind, rules)
-    local pieces = {}
+    local onClick = {}
+    local rare, addRare = rareActions()
     local n = #rules.lines + 1
-    pieces[#pieces + 1] = { kind = "add", text = Drawer.ADD_LINE, word = "line", onClick = function()
+    onClick.line = function()
         pending[#pending + 1] = {}
         openNext = "line:" .. n .. ":moment"
         slot = nil
         Drawer.Refresh()
-    end }
+    end
     local set = groupSet(rules)
     local free = {}
     for _, k in ipairs(GROUP_KEYS) do
@@ -2019,17 +2094,13 @@ local function addLinks(s, kind, rules)
     if #free > 0 then
         local def = adder("group:+", { kind = "group", keys = free, values = GROUP_VALUES,
             onPick = function(k) edit(function(r) setGroup(r, k, true) end) end })
-        pieces[#pieces + 1] = { kind = "add", text = Drawer.ADD_GROUP, word = "group", onClick = function()
-            Drawer.Choose("group:+", def)
-        end }
+        addRare("group", Drawer.ADD_GROUP, function() Drawer.Choose("group:+", def) end)
     end
     local recipes = Grammar.Recipes(kind)
     if #recipes > 0 then
         local def = adder("recipe:+", { kind = "recipe", keys = recipes, values = WORDING.recipes,
             onPick = function(k) edit(function(r) Grammar.ApplyRecipe(r, k) end) end })
-        pieces[#pieces + 1] = { kind = "add", text = Drawer.ADD_RECIPE, word = "recipe", onClick = function()
-            Drawer.Choose("recipe:+", def)
-        end }
+        onClick.recipe = function() Drawer.Choose("recipe:+", def) end
     end
     if kind.forms and #kind.forms > 0 then
         local chosen, rest = {}, {}
@@ -2045,12 +2116,12 @@ local function addLinks(s, kind, rules)
                         r.forms[#r.forms + 1] = k
                     end)
                 end })
-            pieces[#pieces + 1] = { kind = "add", text = Drawer.ADD_FORM, word = "form", onClick = function()
-                Drawer.Choose("form:+", def)
-            end }
+            addRare("form", Drawer.ADD_FORM, function() Drawer.Choose("form:+", def) end)
         end
     end
-    words(s, pieces, { gap = pad() }).adds = true
+    if Bridge.CanShowText() then addRare("report", Drawer.COPY_REPORT, copyReport) end
+    onClick.more = moreClick(rare)
+    buttonRow(s, onClick)
 end
 
 -- ---------------------------------------------------------------------
@@ -2249,15 +2320,12 @@ local function spellBody(s, key)
     end
 end
 
--- The last link: Daylight UI's copy box with the bug report in it. It shows only
--- while this Daylight UI has the box, and opens nothing in a fight.
-local function reportLink(s)
+-- With no spell shown, ••• alone, holding Copy report.
+local function emptyButtons(s)
     if not Bridge.CanShowText() then return end
-    local b = words(s, { { kind = "add", text = Drawer.COPY_REPORT, onClick = function()
-        if InCombatLockdown() then return end
-        Bridge.ShowText(WORDING.copyReportTitle, WORDING.copyReportHint, ns.Report.Build())
-    end } }, { gap = pad() })
-    b.copy = true
+    local rare, addRare = rareActions()
+    addRare("report", Drawer.COPY_REPORT, copyReport)
+    buttonRow(s, { more = moreClick(rare) })
 end
 
 -- whole draws the spell; without the fold tab a header row folds it.
@@ -2274,10 +2342,10 @@ local function fillBody(whole)
     if whole then
         if shown == nil then
             s:Text(Drawer.EMPTY, { gap = tab and 0 or pad() })
+            emptyButtons(s)
         else
             spellBody(s, shown)
         end
-        reportLink(s)
     end
     s:End()
     return s.height or 0

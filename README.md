@@ -33,11 +33,12 @@ needs a newer Daylight UI.
 3. Place spells with Daylight UI's own editor, as usual.
 4. Click a spell in your layout. The EZ drawer under the spell list shows its sentences.
    The tab on the list's edge folds the drawer away and opens it again.
-5. Click a word to change it, or "+ add a line" for a new one. "+ a recipe" adds a
-   ready-made set of lines in one click. Right-click a chosen word to clear it.
-6. Click "and …" after a moment to add another condition to the line.
-7. Click "and …" after what happens to add another action, up to three on a line: "When
-   I can't cast it, glow and pulse it". Right-click one action to take just that one away.
+5. Click a word to change it, or "Add a line" for a new one. "Recipes" adds a ready-made
+   set of lines in one click. "•••" holds a rule for its whole group, hiding it in a form,
+   and Copy report. Right-click a chosen word to clear it.
+6. Click "+ and" under a line, then "a condition", to add another condition to the line.
+7. Click "+ and", then "another action", to add another action, up to three on a line:
+   "When I can't cast it, glow and pulse." Right-click one action to take just that one away.
 
 EZ-CDM's settings are on its own page under Plugins in `/dui`.
 
@@ -60,8 +61,7 @@ Conditions EZ-CDM adds, each a moment of its own or a part after "and":
 - It's only on the global cooldown, I'm in a form, stance or stealth, my weapon buff is
   missing, its charges are down to a number.
 - It's on cooldown, its buff is up: parts after "and" on other lines.
-- Behind "more…": in combat, out of combat, in a group, in an instance. More Condition
-  Choices on the settings page always shows them.
+- In combat, out of combat, in a group, in an instance.
 
 What happens:
 

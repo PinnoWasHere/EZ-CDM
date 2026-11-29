@@ -1802,8 +1802,6 @@ Grammar.WORDING = {
     neverTaken = "another line already does it at this moment, and only one can",
     neverOther = "\"%s\" can't follow a part the game hides in a fight",
     dropClause = "remove this part",
-    more = "more…",
-    fewer = "fewer",
     -- Under the number box: its range (%d to %d).
     range = "A whole number from %d to %d.",
     -- A new line's blanks before a word is picked.
@@ -1897,12 +1895,13 @@ Grammar.WORDING = {
     -- Over the group words: every spell in the group (%s), or the spell alone.
     wholeGroup = "For its whole group: %s",
     thisSpell = "For this spell:",
-    -- The drawer's add links.
-    addLine = "+ add a line",
-    addGroup = "+ a rule for its whole group",
-    addForm = "+ hide it in a form …",
-    addRecipe = "+ a recipe",
-    -- The drawer's last link: Daylight UI's copy box holding a bug report.
+    -- The drawer's buttons, and the rare actions behind •••.
+    addLine = "Add a line",
+    addRecipe = "Recipes",
+    moreActions = "•••",
+    addGroup = "A rule for its whole group",
+    addForm = "Hide it in a form",
+    -- Daylight UI's copy box holding a bug report.
     copyReport = "Copy report",
     copyReportTitle = "EZ-CDM report",
     copyReportHint = "Ctrl+C to copy, then paste it into a GitHub issue or the DaylightUI Discord. "
@@ -1923,7 +1922,6 @@ Grammar.WORDING = {
         sounds = "Play Sounds", soundsTip = "Fall-off sounds and sound previews.",
         updateCheck = "Newer Version Notice", updateCheckTip = "Swaps versions with guild, group and friends.",
         whatsNew = "Show What's New", whatsNewTip = "Once after each update.",
-        more = "More Condition Choices", moreTip = "Advanced conditions in the drawer's word rows.",
         news = "What's New", newsShow = "Show",
         -- What's New in Daylight UI's window (News.lua), and its one button.
         newsTitle = "What's New in EZ-CDM", okay = "Okay",

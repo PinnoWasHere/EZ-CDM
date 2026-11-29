@@ -363,14 +363,6 @@ function Conditions.LineLayer(ck, spec)
     return "any"
 end
 
--- Whether any advanced condition the drawer could offer is registered.
-function Conditions.AnyAdvanced()
-    for _, c in ipairs(list) do
-        if c.advanced and c.secrecy ~= "outOfCombat" then return true end
-    end
-    return false
-end
-
 -- Whether a condition's action fits a piece: the condition reads it and the effect
 -- can draw on it, and a client condition's effect draws alpha-safe looks. Any piece
 -- when kind is nil.

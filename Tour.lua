@@ -242,7 +242,7 @@ local function bodyToken(matches)
     end
 end
 
--- The add link for word ("line", "recipe", "group"), else the drawer.
+-- The drawer button for word ("line", "recipe", "more"), else the drawer.
 local function addLink(word)
     return function()
         return bodyToken(function(t) return t.piece ~= nil and t.piece.word == word end) or drawer()
@@ -326,16 +326,14 @@ Tour.STEPS = {
       title = WORDS.group.title,
       text = function() return WORDS.group.text:format(pop(WORDING.addGroup), pop(WORDING.group.combat.on)) end,
       enter = pickTheDemo,
-      part = addLink("group"),
+      part = addLink("more"),
       follow = true },
     { id = "report",
       title = WORDS.report.title,
       text = function() return WORDS.report.text:format(pop(WORDING.copyReport)) end,
       available = function() return Bridge.CanShowText() end,
       enter = pickTheDemo,
-      part = function()
-          return bodyToken(function(_, b) return b.copy == true end) or drawer()
-      end,
+      part = addLink("more"),
       follow = true },
 }
 

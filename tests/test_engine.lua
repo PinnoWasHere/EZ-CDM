@@ -452,7 +452,7 @@ local function strip(Drawer)
     return out
 end
 
-T.test("engine drawer: the moment panel hides combat-dead words; advanced ones follow the more setting", function()
+T.test("engine drawer: the moment panel hides combat-dead words and always shows advanced ones", function()
     local _, ns, AB, key = world()
     write(ns, AB, key, { line("boss", "gray") })
     local Drawer = editor(ns, AB, key)
@@ -461,12 +461,8 @@ T.test("engine drawer: the moment panel hides combat-dead words; advanced ones f
     local keys = " " .. table.concat(s.keys, " ") .. " "
     T.truthy(keys:find(" boss "), "boss offered")
     T.falsy(keys:find(" calm "), "an out-of-combat condition is never offered")
-    T.falsy(keys:find(" soon "), "advanced hidden")
+    T.truthy(keys:find(" soon "), "advanced shown, with no switch")
     T.isnil(s.chip["\1more"], "no more… chip in the panel")
-    ns.Settings.Set("more", true)
-    keys = " " .. table.concat(strip(Drawer).keys, " ") .. " "
-    T.truthy(keys:find(" soon "), "advanced shown")
-    T.truthy(Drawer.Slot() and Drawer.Panel().IsOpen(), "the panel stayed open")
     noErrors()
 end)
 
@@ -481,8 +477,8 @@ T.test("engine drawer: + and adds a clause; a clause word changes or removes it"
     T.eq(Drawer.Slot().tab, "condition", "on its condition tab")
     local keys = strip(Drawer).keys
     table.sort(keys)
-    T.eq(table.concat(keys, " "), "cantCast cooling formBattle formBerserker formDefensive low near noBuff noMana notUsable offCooldown onlyGcd playerLow powerLow",
-        "the parts the line can take, the advanced one left out")
+    T.eq(table.concat(keys, " "), "cantCast cooling formBattle formBerserker formDefensive inCombat inGroup inInstance low near noBuff noCombat noMana notUsable offCooldown onlyGcd playerLow powerLow soon",
+        "the parts the line can take, advanced ones too")
     strip(Drawer).chip.near:Click()
     T.deq(ns.Conditions.Rule(key), { boss = { gray = { clauses = { { cond = "near" } } } } }, "written at once")
     T.eq(sentences(Drawer)[1].said, "When my target is a boss and my target is near, turn gray.")
@@ -547,17 +543,20 @@ T.test("engine drawer: picking a condition as the moment takes its number's defa
     noErrors()
 end)
 
-T.test("engine settings: the more switch sits on EZ-CDM's page, off by default", function()
+T.test("engine settings: no more switch; a saved one is dropped at load", function()
     local _, ns = world()
-    T.eq(ns.Settings.Get("more"), false)
-    local found
+    T.isnil(ns.Settings.Get("more"))
+    T.isnil(ns.Grammar.WORDING.settings.more)
     for _, g in ipairs(ns.Settings.GROUPS) do
-        for _, it in ipairs(g.items) do
-            if it.label == ns.Grammar.WORDING.settings.more then found = it end
-        end
+        for _, it in ipairs(g.items) do T.truthy(it.label ~= "More Condition Choices", "no row") end
     end
-    T.truthy(found, "a row")
-    found.set(true)
-    T.eq(EZCDMDB.settings.more, true)
+    ns.Settings.Set("more", true)
+    T.isnil(EZCDMDB.settings, "Set writes no unknown key")
+    EZCDMDB.settings = { more = true, sounds = false }
+    ns.Settings.Tidy()
+    T.deq(EZCDMDB.settings, { sounds = false }, "the old switch goes, the rest stays")
+    EZCDMDB.settings = { more = false }
+    ns.Settings.Tidy()
+    T.isnil(EZCDMDB.settings, "an empty table goes too")
     noErrors()
 end)

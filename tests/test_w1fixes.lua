@@ -380,7 +380,7 @@ T.test("fix 3: a number word shows as soon as its condition is picked, before an
             end
         end
     end
-    wordOf(Drawer, 2, "moment"):Click()
+    T.eq(Drawer.Slot().id, "line:2:moment", "Add a line opens the new line's moment")
     strip(Drawer).chip.low:Click()
     local n = wordOf(Drawer, 2, "number")
     T.truthy(n, "the number word is there with no action picked")
@@ -450,18 +450,15 @@ end)
 -- 4. more…
 -- ---------------------------------------------------------------------
 
-T.test("fix 4: the panel has no more… chip; the more switch adds the advanced words to it", function()
+T.test("fix 4: the panel has no more… chip and always holds the advanced words", function()
     local _, ns, AB, key = world()
     write(ns, AB, key, { line("boss", "gray") })
     local Drawer = editor(ns, AB, key)
     wordOf(Drawer, 1, "moment"):Click()
-    local fewer = #strip(Drawer).keys
     T.isnil(strip(Drawer).chip["\1more"], "no more… chip")
-    ns.Settings.Set("more", true)
-    T.truthy(#strip(Drawer).keys > fewer, "the moment panel gains the advanced words")
+    T.truthy(strip(Drawer).chip.soon, "an advanced word, with no switch")
     wordOf(Drawer, 1, "and"):Click()
     T.isnil(strip(Drawer).chip["\1more"], "none in the clause panel either")
-    ns.Settings.Set("more", false)
     noErrors()
 end)
 

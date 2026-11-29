@@ -11,7 +11,6 @@ local addonName, ns = ...
 --   sounds      Bridge.PlayAlert and Bridge.PreviewAlert read it.
 --   updateCheck the newer-version notice (Update.lua).
 --   whatsNew    What's New after an update (News.lua).
---   more        the drawer offers advanced conditions too (its "more…" chip flips it).
 
 local Bridge, Grammar = ns.Bridge, ns.Grammar
 local API = DaylightUI.API
@@ -23,10 +22,10 @@ ns.Settings = Settings
 Settings.PAGE = addonName .. ".main"
 Settings.LABELS = {
     startBlock = WORDS.startBlock, drawer = WORDS.drawer, sounds = WORDS.sounds,
-    updateCheck = WORDS.updateCheck, whatsNew = WORDS.whatsNew, news = WORDS.news, more = WORDS.more,
+    updateCheck = WORDS.updateCheck, whatsNew = WORDS.whatsNew, news = WORDS.news,
 }
 Settings.DEFAULTS = {
-    startBlock = true, drawer = "last", sounds = true, updateCheck = true, whatsNew = true, more = false,
+    startBlock = true, drawer = "last", sounds = true, updateCheck = true, whatsNew = true,
 }
 
 local function savedVars()
@@ -43,6 +42,24 @@ function Settings.Get(key)
     if type(saved) ~= "table" or saved[key] == nil then return Settings.DEFAULTS[key] end
     return saved[key]
 end
+
+-- Drops saved settings that no longer exist, once EZCDMDB loads.
+function Settings.Tidy()
+    local saved = type(EZCDMDB) == "table" and EZCDMDB.settings
+    if type(saved) ~= "table" then return end
+    for key in pairs(saved) do
+        if Settings.DEFAULTS[key] == nil then saved[key] = nil end
+    end
+    if next(saved) == nil then EZCDMDB.settings = nil end
+end
+
+local loaded = CreateFrame("Frame")
+loaded:RegisterEvent("ADDON_LOADED")
+loaded:SetScript("OnEvent", function(self, _, name)
+    if name ~= addonName then return end
+    self:UnregisterEvent("ADDON_LOADED")
+    Settings.Tidy()
+end)
 
 -- What changes on screen the moment a setting does.
 local APPLY = {}
@@ -82,8 +99,6 @@ local function drawerStart()
 end
 APPLY.drawer = drawerStart
 
-function APPLY.more() Drawer.Refresh() end
-
 -- ---------------------------------------------------------------------
 -- The page
 -- ---------------------------------------------------------------------
@@ -105,7 +120,6 @@ Settings.GROUPS = {
           set = function(v) Settings.Set("drawer", v) end,
           default = function() return Settings.DEFAULTS.drawer end },
         toggle("sounds", WORDS.soundsTip),
-        toggle("more", WORDS.moreTip),
         -- The first-run tour again (Tour.lua), opening the editor.
         { type = "button", label = Grammar.WORDING.tour.replay, text = Grammar.WORDING.tour.replayShow,
           func = function() ns.Tour.Replay() end },
