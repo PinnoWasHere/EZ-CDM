@@ -1811,7 +1811,6 @@ Grammar.WORDING = {
     chooseMoment = "choose a moment",
     chooseWhat = "choose what happens",
     accent = "the accent color",
-    picked = "the color you picked",
     -- Notes on a write: %s is the line "flash it" needs; the spell and its color.
     needs = "needs \"%s\" too",
     sweepAccent = "%s: Daylight UI can't set the sweep back to the accent color, so it stays %s.",
@@ -1853,7 +1852,8 @@ Grammar.WORDING = {
     -- sentence says what happens; its Options row says how (Grammar.Options).
     options = {
         style = "Style", color = "Color", fillDir = "Fills", sound = "Sound", flashRepeat = "Repeat",
-        design = "Flare", anim = "Moves", flareSound = "Sound", text = "Words",
+        design = "Flare", anim = "Moves", flareSound = "Sound", text = "Words", fade = "Opacity",
+        lead = "Alert", icon = "Icon",
     },
     optionColors = { accent = "accent", pick = "a pick", shift = "changes as it runs out" },
     -- A glow line's own style in the drawer: "with a Comet" (%s is its name), or with
@@ -2397,35 +2397,20 @@ Grammar.StyleName = styleName
 local function actionWords(line, kind)
     local a = line.action
     if a == nil then return WORDING.chooseWhat end
-    if a == "fade" and type(line.value) == "number" then
-        return string.format("%s (%s visible)", WORDING.actions.fade, percent(line.value))
-    end
-    if a == "tint" and line.value then return WORDING.actions[a] .. " in " .. WORDING.picked end
-    local valued = Grammar.ValueKind(line.moment, a)
-    if valued == "color" and line.value and a ~= "glow" then
-        return Grammar.ActionWords(line.moment, a) .. " in " .. WORDING.picked
-    end
-    if valued == "icon" and line.value ~= nil then return Grammar.ActionWords(line.moment, a) .. " for " .. WORDING.iconPicked end
-    if valued == "flash" then
-        local out = Grammar.ActionWords(line.moment, a)
-        if Grammar.FlashPicks(line.value) then out = out .. " in " .. WORDING.picked end
-        return out
-    end
-    if valued == "fill" then
+    if Grammar.ValueKind(line.moment, a) == "fill" then
         local source = Grammar.FillPicks(line.value, kind, line)
         return Grammar.ActionWords(line.moment, a) .. " " .. Grammar.FillSourceWords(source, kind)
     end
     if a == "numbers" then
         local out = WORDING.actions.numbers
-        if line.value then out = out .. " in " .. WORDING.picked end
         if line.at then out = out .. " " .. WORDING.lastSeconds .. " " .. Grammar.Seconds(line.at) end
         return out
     end
     return Grammar.ActionWords(line.moment, a)
 end
 
--- One Options pick: its key (the drawer's word kind), label, value words, the
--- action it belongs to, and a picked color's rgb.
+-- One Options pick: its key (the drawer's word id), label, value words, the
+-- action it belongs to (nil for the moment's), and a picked color's rgb.
 local function option(out, key, value, action, rgb)
     out[#out + 1] = { key = key, label = WORDING.options[key], value = value, action = action, rgb = rgb }
 end
@@ -2440,13 +2425,17 @@ local function colorOption(out, color, action, shift)
     end
 end
 
--- A line's Options row: how its action looks or sounds, each pick
--- { key, label, value, action, rgb } in reading order. A glow's style and color, a
--- fill's way and color, a flash's repeat, a flare's design, moves and sound, a
--- sound, a text's words. Other actions have none.
-function Grammar.Options(line, kind)
-    local out = {}
-    if type(line) ~= "table" or line.action == nil or line.moment == nil then return out end
+-- The fall-off lead's pick, where the line's action takes one: its seconds, or
+-- Daylight UI's own timing.
+local function leadOption(out, line)
+    local entry = MAP[line.moment] and MAP[line.moment][line.action]
+    if not (entry and entry.lead) then return false end
+    option(out, "lead", line.at ~= nil and Grammar.Seconds(line.at) or WORDING.daylightTiming, nil)
+    return true
+end
+
+-- One action's picks, after any lead.
+local function actionOptions(out, line, kind)
     local a = line.action
     local valued = Grammar.ValueKind(line.moment, a)
     if a == "glow" then
@@ -2460,8 +2449,9 @@ function Grammar.Options(line, kind)
         option(out, "fillDir", WORDING.fillDirs[dir] or tostring(dir), a)
         colorOption(out, color, a, color == (L and L.FILL_SHIFT or "shift"))
     elseif valued == "flash" then
-        local _, again = Grammar.FlashPicks(line.value)
+        local color, again = Grammar.FlashPicks(line.value)
         option(out, "flashRepeat", again and WORDING.flashRepeats.again or WORDING.flashRepeats.once, a)
+        colorOption(out, color, a)
     elseif valued == "flare" then
         local d, anim, sound = Grammar.FlarePicks(line.value)
         option(out, "design", WORDING.flareDesigns[d] or tostring(d), a)
@@ -2469,30 +2459,58 @@ function Grammar.Options(line, kind)
         option(out, "flareSound", sound and soundName(sound) or WORDING.flareSound, a)
     elseif valued == "text" then
         option(out, "text", type(line.value) == "string" and line.value or WORDING.chooseText, a)
+    elseif valued == "icon" then
+        option(out, "icon", line.value ~= nil and WORDING.iconPicked or WORDING.chooseIcon, a)
+    elseif valued == "color" or a == "tint" then
+        colorOption(out, isRGB(line.value) and line.value or nil, a)
+    elseif a == "numbers" then
+        -- With none picked the numbers keep Daylight UI's own color.
+        if isRGB(line.value) then
+            option(out, "color", WORDING.optionColors.pick, a, line.value)
+        else
+            option(out, "color", WORDING.daylightColor, a)
+        end
+    elseif a == "fade" and type(line.value) == "number" then
+        option(out, "fade", percent(line.value), a)
     elseif a == "sound" then
         option(out, "sound", soundName(line.value), a)
     end
+end
+
+-- A line's Options row: how it looks or sounds, each pick
+-- { key, label, value, action, rgb } in reading order. A fall-off lead, then a glow's
+-- style and color, a fill's way and color, a flash's repeat and color, a flare's
+-- design, moves and sound, a text's words, a swapped icon, a look's color, the
+-- numbers' color, a fade's opacity, a sound. Other actions have none.
+function Grammar.Options(line, kind)
+    local out = {}
+    if type(line) ~= "table" or line.action == nil or line.moment == nil then return out end
+    leadOption(out, line)
+    actionOptions(out, line, kind)
     return out
 end
 
--- The Options row of a line of several actions: each action's picks in turn.
+-- The Options row of a line of several actions: the lead once, then each action's
+-- picks in turn.
 function Grammar.RowOptions(lines, kind)
     local out = {}
-    for _, l in ipairs(type(lines) == "table" and lines or {}) do
-        for _, o in ipairs(Grammar.Options(l, kind)) do out[#out + 1] = o end
+    lines = type(lines) == "table" and lines or {}
+    for _, l in ipairs(lines) do
+        if type(l) == "table" and l.moment ~= nil and l.action ~= nil and leadOption(out, l) then break end
+    end
+    for _, l in ipairs(lines) do
+        if type(l) == "table" and l.moment ~= nil and l.action ~= nil then actionOptions(out, l, kind) end
     end
     return out
 end
 
--- The fall-off lead as words: "(5 seconds before)".
+-- The fall-off lead as the drawer words it: "(5 seconds before)".
 function Grammar.LeadWords(n) return WORDING.lead:format(Grammar.Seconds(n)) end
 
--- A line's moment, lead and clauses as words, capitalized, and its joint.
+-- A line's moment and clauses as words, capitalized, and its joint.
 local function momentPart(line, kind)
     local ck = Grammar.LineCondition(line, kind)
     local phrase, joint = Grammar.MomentWords(line.moment, ck and Conditions.NumberOf(ck, line.n), kind)
-    local entry = MAP[line.moment] and MAP[line.moment][line.action]
-    if entry and entry.lead and line.at ~= nil then phrase = phrase .. " " .. Grammar.LeadWords(line.at) end
     for _, cl in ipairs(ck and type(line.clauses) == "table" and line.clauses or {}) do
         local key = type(cl) == "table" and cl.cond
         phrase = phrase .. " " .. WORDING.andWord .. " " .. Grammar.ClauseWords(key, Conditions.NumberOf(key, cl.n), kind)

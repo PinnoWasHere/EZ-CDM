@@ -244,9 +244,9 @@ T.test("looks grammar: lines compile, read back and say their words", function()
     T.deq(back["unusable flash"], GOLD)
     T.eq(back["blocked text"], "Kick!")
     T.eq(back["short swap"], 136048)
-    T.eq(G.Describe(L("unusable", "flash", GOLD)), "When it can't be used, flash in the color you picked.")
+    T.eq(G.Describe(L("unusable", "flash", GOLD)), "When it can't be used, flash.")
     T.eq(G.Describe(L("blocked", "text", "Kick!")), "When not ready, show words.")
-    T.eq(G.Describe(L("short", "swap", 136048)), "When low power, swap the icon for the icon you picked.")
+    T.eq(G.Describe(L("short", "swap", 136048)), "When low power, swap the icon.")
     T.eq(G.Describe(L("unusable", "halo")), "When it can't be used, light a halo.")
     noErrors()
 end)
@@ -469,15 +469,25 @@ local function strip(Drawer)
             end
         end
     end
+    -- A moment, condition or action word's choices are in the panel.
+    for _, r in ipairs(Drawer.Panel().Rows()) do
+        out.keys[#out.keys + 1] = tostring(r.key)
+        out.chip[r.key] = r
+    end
     return out
 end
 
-T.test("looks drawer: the action strip offers the looks in order", function()
+T.test("looks drawer: the action panel offers the looks in their groups", function()
     local _, ns, AB, key = world({ L("unusable", "glow") })
     local Drawer = editor(ns, AB, key)
     wordOf(Drawer, 1, "action"):Click()
     local keys = " " .. table.concat(strip(Drawer).keys, " ") .. " "
-    T.truthy(keys:find(" flash sparkle screen flare pulse border halo text swap ", 1, true), keys)
+    local groups = { flash = "effects", sparkle = "effects", pulse = "effects", halo = "effects", flare = "effects",
+        border = "effects", text = "icon", swap = "icon", screen = "alerts" }
+    for k, g in pairs(groups) do
+        T.truthy(keys:find(" " .. k .. " ", 1, true), k .. ": " .. keys)
+        T.eq(strip(Drawer).chip[k].group, g, k .. "'s column")
+    end
     strip(Drawer).chip.halo:Click()
     T.deq(ns.Conditions.Rule(key), { notUsable = { halo = true } }, "written at once")
     T.eq(sentences(Drawer)[1].said, "When it can't be used, light a halo in the accent color.")
@@ -661,8 +671,7 @@ T.test("looks flash drawer: \"once\" or \"again and again\", then its color", fu
     strip(Drawer).chip.again:Click()
     T.deq(ns.Conditions.Rule(key), { notUsable = { flash = { value = { again = true } } } }, "written at once")
     T.eq(sentences(Drawer)[1].said, "When it can't be used, flash until it stops in the accent color.")
-    T.eq(ns.Grammar.Describe(L("unusable", "flash", AGAIN)),
-        "When it can't be used, flash in the color you picked.")
+    T.eq(ns.Grammar.Describe(L("unusable", "flash", AGAIN)), "When it can't be used, flash.")
     -- The strip stays open on its word after a write.
     strip(Drawer).chip.once:Click()
     T.deq(ns.Conditions.Rule(key), { notUsable = { flash = true } }, "once in the accent: back to no value")

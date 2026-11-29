@@ -900,7 +900,7 @@ T.test("grammar words: Describe says each line in US English", function()
         { L("ready", "show"), "When ready, show." },
         { L("ready", "glow"), "When ready, glow." },
         { L("ready", "glow", COLOR), "When ready, glow." },
-        { L("ready", "fade", 0.25), "When ready, fade (25% visible)." },
+        { L("ready", "fade", 0.25), "When ready, fade." },
         { L("ready", "sound", SOUND), "When ready, play a sound." },
         { L("cooldown", "fade"), "While on cooldown, fade." },
         { L("cooldown", "gray"), "While on cooldown, turn gray." },
@@ -985,8 +985,8 @@ T.test("grammar options: the sentence says what happens, the Options row says ho
     T.deq(o[2].rgb, COLOR, "the picked color goes with it")
     T.eq(optionsText(G.Options(L("ready", "glow"))), "Style: the spell's style · Color: accent")
     T.eq(optionsText(G.Options(L("ready", "sound", SOUND))), "Sound: " .. quest)
-    T.eq(optionsText(G.Options(L("unusable", "flash"))), "Repeat: once")
-    T.eq(optionsText(G.Options(L("unusable", "flash", { again = true }))), "Repeat: until it stops")
+    T.eq(optionsText(G.Options(L("unusable", "flash"))), "Repeat: once · Color: accent")
+    T.eq(optionsText(G.Options(L("unusable", "flash", { again = true }))), "Repeat: until it stops · Color: accent")
     T.eq(optionsText(G.Options(L("blocked", "flare"))), "Flare: Sunrise · Moves: Pulse · Sound: Proc Alerts' sound")
     T.eq(optionsText(G.Options(L("blocked", "flare", { design = "flames", anim = "impact", sound = SOUND }))),
         "Flare: Flames · Moves: Impact · Sound: " .. quest)
@@ -1000,13 +1000,43 @@ T.test("grammar options: the sentence says what happens, the Options row says ho
     T.eq(#G.Options({ moment = "ready" }), 0, "nor a line with no action yet")
     T.eq(optionsText(G.RowOptions({ L("ready", "glow"), L("ready", "sound", SOUND) })),
         "Style: the spell's style · Color: accent · Sound: " .. quest, "a row's picks in reading order")
+    -- The fade's amount, the fall-off lead, a look's picked color and a swapped icon
+    -- read in the Options row, not the sentence.
+    local function both(line)
+        local text, opts = G.Split(line)
+        return text .. " | " .. optionsText(opts)
+    end
+    T.eq(both(L("ready", "fade", 0.25)), "When ready, fade. | Opacity: 25%")
+    T.eq(both({ moment = "recast", action = "glow", at = 5 }),
+        "When about to fall off, glow. | Alert: 5 seconds · Style: the spell's style · Color: accent")
+    T.eq(optionsText(G.Options({ moment = "recast", action = "sound", at = 1, value = SOUND })),
+        "Alert: 1 second · Sound: " .. quest)
+    T.eq(optionsText(G.Options({ moment = "recast", action = "glow" })),
+        "Alert: Daylight's timing · Style: the spell's style · Color: accent", "no lead: Daylight UI's timing")
+    T.eq(optionsText(G.RowOptions({ { moment = "recast", action = "glow", at = 5 },
+        { moment = "recast", action = "sound", at = 5, value = SOUND } })),
+        "Alert: 5 seconds · Style: the spell's style · Color: accent · Sound: " .. quest, "a row's lead once, first")
+    T.eq(both(L("unusable", "flash", { COLOR[1], COLOR[2], COLOR[3] })),
+        "When it can't be used, flash. | Repeat: once · Color: a pick")
+    T.eq(both(L("unusable", "border", COLOR)), "When it can't be used, color the border. | Color: a pick")
+    T.eq(both(L("unusable", "halo")), "When it can't be used, light a halo. | Color: accent")
+    T.eq(both(L("up", "tint", COLOR)), "While active, color the sweep. | Color: a pick")
+    T.eq(both(L("almost", "numbers", COLOR)), "When almost ready, color the numbers. | Color: a pick")
+    T.eq(optionsText(G.Options(L("almost", "numbers"))), "Color: Daylight's color", "none picked: Daylight UI's own")
+    T.eq(both(L("short", "swap", 136048)), "When low rage, swap the icon. | Icon: the icon you picked")
+    T.eq(optionsText(G.Options(L("short", "swap"))), "Icon: pick…", "no icon yet: the blank")
+    for _, line in ipairs({ L("unusable", "flash", COLOR), L("unusable", "halo", COLOR), L("up", "tint", COLOR),
+        L("almost", "numbers", COLOR), L("short", "swap", 136048), { moment = "recast", action = "glow", at = 5 } }) do
+        local text = G.Describe(line)
+        T.falsy(text:find("picked", 1, true) or text:find("accent", 1, true) or text:find("before", 1, true), text)
+    end
     -- No sentence carries an Options word, and no label or value reads as a gloss.
     for _, m in ipairs(G.MOMENTS) do
         for _, a in ipairs(G.ACTIONS) do
             if G.MAP[m][a] then
                 local line = L(m, a, a == "sound" and SOUND or nil)
                 local text, opts = G.Split(line)
-                T.falsy(text:find("(", 1, true) and m ~= "recast" and a ~= "fade", text)
+                T.falsy(text:find("(", 1, true), text)
                 for _, p in ipairs(opts) do
                     T.truthy(p.label and not p.label:find("[%(%)·]"), m .. " " .. a .. " " .. tostring(p.label))
                     T.truthy(type(p.value) == "string" and not p.value:find("[%(%)·]"), m .. " " .. a)
@@ -1964,7 +1994,7 @@ T.test("grammar fall-off: the sentence and the limit notes", function()
     local _, _, G = world()
     local W = G.WORDING
     T.eq(G.Describe({ moment = "recast", action = "glow", at = 5 }),
-        "When about to fall off (5 seconds before), glow.")
+        "When about to fall off, glow.", "the lead is in the Options row")
     T.eq(G.Describe({ moment = "recast", action = "glow" }), "When about to fall off, glow.")
     T.eq(G.Describe({ moment = "almost", action = "numbers", at = 3 }),
         "When almost ready, color the numbers for the last 3 seconds.", "only the fall-off moment takes a lead")
@@ -2105,8 +2135,7 @@ T.test("grammar recipes: the owner's twelve, their lines and names", function()
         "Now usable: When castable again, glow.",
         "Proc pop: While active, glow.",
         "Missing reminder: While not active, glow.",
-        "Refresh warning: When about to fall off (5 seconds before), glow. "
-            .. "When about to fall off (5 seconds before), play a sound.",
+        "Refresh warning: When about to fall off, glow. When about to fall off, play a sound.",
         "Ended ping: When it wears off, play a sound.",
         "Fight only: ",
     }, "\n"))

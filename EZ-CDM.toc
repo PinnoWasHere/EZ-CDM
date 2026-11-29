@@ -23,6 +23,7 @@ Grammar.lua
 Ready.lua
 Draft.lua
 Start.lua
+Panel.lua
 Drawer.lua
 Report.lua
 Tour.lua

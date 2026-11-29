@@ -4,9 +4,11 @@ local _, ns = ...
 -- editor's spell tray, the same width. A tab on the tray's edge, the info panel's
 -- fold tab, opens and folds it. It follows the piece picked in the editor and shows
 -- that spell's sentences. A chosen word is Daylight UI's link in the accent, a
--- blank is its chip. Clicking either fills the strip at the drawer's bottom with
--- chips for the words that fit, and a pick writes the spell at once (Draft.Write),
--- then the editor redraws. The strip stays open on its word, with the new pick lit,
+-- blank is its chip. A moment, condition or action word opens the choice panel
+-- under it (Panel.lua); a pick there writes the spell at once (Draft.Write) and
+-- closes it. Any other word fills the strip at the drawer's bottom with chips for
+-- the words that fit; a pick writes the same way, then the editor redraws. The
+-- strip stays open on its word, with the new pick lit,
 -- until the word is clicked again, another word or spell is picked, a press lands on
 -- empty space, or the drawer folds or the editor closes. The drawer comes and goes
 -- with the editor (/cdm too),
@@ -14,7 +16,7 @@ local _, ns = ...
 -- EndTrayMove. Every look is Daylight UI's, through ns.Bridge and API.md calls.
 -- Without the info panel loaded, a header row with Daylight UI's chevron folds it.
 
-local Bridge, Grammar, Draft, Effects = ns.Bridge, ns.Grammar, ns.Draft, ns.Effects
+local Bridge, Grammar, Draft, Effects, Panel = ns.Bridge, ns.Grammar, ns.Draft, ns.Effects, ns.Panel
 local API = DaylightUI.API
 local WORDING = Grammar.WORDING
 
@@ -42,10 +44,10 @@ Drawer.HEADINGS = setmetatable({ ["and"] = WORDING.headings.clause }, { __index 
 Drawer.COLOR_WORDS = { accent = "accent", pick = "pick…" }
 -- A fill's color words: the accent, a pick, or one that shifts with the amount.
 Drawer.FILL_COLOR_WORDS = { accent = "accent", pick = "pick…", shift = "shifts with the amount" }
--- Strip keys of the drawer's own: the chip that shows or hides advanced words, and
--- the chip that takes a clause out.
-Drawer.MORE = "\1more"
+-- The choice that takes a clause out, under the panel's columns.
 Drawer.DROP = "\1drop"
+-- The words whose choices open in the panel, and what Grammar calls them there.
+Drawer.PANEL = { moment = "moment", clause = "condition", ["and"] = "condition", action = "action", also = "action" }
 -- A flare's sound word for Proc Alerts' own sound.
 Drawer.FLARE_SOUND = "\1procs"
 
@@ -82,6 +84,7 @@ local refused      -- the last pick that didn't write: { why, text, notes }
 local notices = {} -- what the last write couldn't do, in plain words
 local openNext     -- a word id whose strip opens on the next draw
 local drawn = {}   -- the word ids the body shows now; a strip lives only while its word does
+local anchors = {} -- each drawn word id's link or chip, for the panel to open under
 local stripFor     -- the word id the strip was last drawn for, so its scroll is kept across picks
 local badNumber    -- the number word whose last typed number was out of range
 local focusedFor   -- the number word whose box took the keyboard as it opened
@@ -326,6 +329,7 @@ local function words(s, pieces, opts)
             t:SetSize(math.max(1, bit.w), lineH)
         end
         t.piece = p
+        if p.kind and p.id then anchors[p.id] = t end
         t:ClearAllPoints()
         t:SetPoint("TOPLEFT", b, "TOPLEFT", bit.x, -(bit.line * (lineH + SPACING) + math.floor((lineH - bit.h) / 2)))
         t:Show()
@@ -351,10 +355,11 @@ end
 -- On top: whichever was clicked last, EZ-CDM's frames or Daylight UI's card
 -- ---------------------------------------------------------------------
 
--- EZ-CDM's frames on the editor: the drawer (in its clip), the tab, the start block.
+-- EZ-CDM's frames on the editor: the drawer (in its clip), the tab, the start block,
+-- the choice panel.
 local function frames()
     local start = ns.Start and ns.Start.Frame()
-    return { clip, tab, start }
+    return { clip, tab, start, Panel.Frame() }
 end
 
 local function setStrata(strata)
@@ -382,6 +387,7 @@ function Drawer.Front() return front end
 -- Whether the mouse is over a control the strip works with: a word or chip, a remove
 -- button, a scroll bar, or Daylight UI's color picker.
 local function overControl()
+    if Panel.Over() then return true end
     for _, name in ipairs({ "bodyStack", "stripStack" }) do
         local s = parts[name]
         if s then
@@ -423,6 +429,8 @@ function Drawer.Press()
     if slot and not overControl() then
         local box = typing()
         if box then box:ClearFocus() end
+        -- look-ok: Daylight UI's menu sound as a press beside it closes it (Options/Widgets.lua:2897)
+        if Panel.IsOpen() then Bridge.PlaySound("dismiss") end
         slot = nil
         Drawer.Refresh()
     end
@@ -938,7 +946,7 @@ end
 local function fillStrip()
     local s = parts.stripStack
     s:Begin()
-    if slot then
+    if slot and not Drawer.PANEL[slot.kind] then
         words(s, { { text = slot.heading, size = "small", color = "LABEL" } })
         if slot.kind == "group" then sharedNote(s) end
         if slot.kind == "number" then
@@ -958,11 +966,6 @@ local function fillStrip()
                     end
                     drop(k)
                 end }
-        end
-        -- Advanced words come and go without a write; the strip stays open.
-        if slot.more then
-            pieces[#pieces + 1] = { kind = "chip", text = more() and WORDING.fewer or WORDING.more, key = Drawer.MORE,
-                onClick = function() ns.Settings.Set("more", not more()) end }
         end
         if #pieces > 0 then words(s, pieces).choices = true end
         -- Parts the line can't take with what it holds, and why.
@@ -990,8 +993,8 @@ local function momentNames(kind)
     return out
 end
 
--- The moments the drawer offers, each fitting moment's actions, every action the
--- offered moments take, and whether "more…" would change the moments.
+-- The moments the drawer offers, each fitting moment's actions, and every action
+-- the offered moments take.
 local function wordsFor(kind)
     local moments, actions, any, seen = {}, {}, {}, {}
     local view = { drawer = true, more = more() }
@@ -1003,7 +1006,7 @@ local function wordsFor(kind)
     for _, a in ipairs(Grammar.ACTIONS) do
         if seen[a] then any[#any + 1] = a end
     end
-    return moments, actions, any, ns.Conditions.AnyAdvanced()
+    return moments, actions, any
 end
 
 -- A clause's or a moment's name on a chip ("my target is below N% health").
@@ -1202,7 +1205,7 @@ local function rowClauseChoices(kind, lines, j)
             refused[#refused + 1] = r
         end
     end
-    return keys, ns.Conditions.AnyAdvanced() and Grammar.RowTakesClauses(probes, kind), refused
+    return keys, refused
 end
 
 -- A row on a new moment: each action that fits it stays, once, and with none the
@@ -1253,7 +1256,7 @@ local function addAction(line, a)
 end
 
 local function sentence(s, kind, rules, row)
-    local moments, actions, any, hasMore = wordsFor(kind)
+    local moments, actions, any = wordsFor(kind)
     local lines = rowLines(rules, row)
     local i, line = row[1], lines[1]
     local finished = line.moment ~= nil and line.action ~= nil
@@ -1267,7 +1270,7 @@ local function sentence(s, kind, rules, row)
     local phrase, joint = Grammar.MomentWords(line.moment, mk and C.Get(mk).param and Grammar.NUMBER_MARK, kind)
     local pieces = {}
     local momentDef = {
-        kind = "moment", keys = moments, values = momentNames(kind), current = line.moment, more = hasMore,
+        kind = "moment", keys = moments, values = momentNames(kind), current = line.moment,
         onPick = function(m)
             -- Each action stays while it fits the new moment; a blank stays blank.
             edit(function(r) retargetRow(r, row, m, kind, actions) end)
@@ -1282,10 +1285,9 @@ local function sentence(s, kind, rules, row)
     -- goes on every action's line.
     local clauses = ck and type(line.clauses) == "table" and line.clauses or {}
     for j, cl in ipairs(clauses) do
-        local keys, moreWords, refused = rowClauseChoices(kind, lines, j)
+        local keys, refused = rowClauseChoices(kind, lines, j)
         keys[#keys + 1] = Drawer.DROP
-        local def = { kind = "clause", keys = keys, values = clauseNames(kind), current = cl.cond, more = moreWords,
-            refused = refused,
+        local def = { kind = "clause", keys = keys, values = clauseNames(kind), current = cl.cond, refused = refused,
             onPick = function(k)
                 edit(function(r)
                     eachOf(r, row, function(l)
@@ -1303,11 +1305,11 @@ local function sentence(s, kind, rules, row)
         end)) do pieces[#pieces + 1] = p end
     end
     if finished and ck and Grammar.RowTakesClauses(lines, kind) then
-        local keys, moreWords, refused = rowClauseChoices(kind, lines, #clauses + 1)
-        if #keys > 0 or moreWords or #refused > 0 then
+        local keys, refused = rowClauseChoices(kind, lines, #clauses + 1)
+        if #keys > 0 or #refused > 0 then
             pieces[#pieces + 1] = { text = " ", aside = true }
             local chip = word(WORDING.addClause, id .. "and", { kind = "and", keys = keys, values = clauseNames(kind),
-                more = moreWords, refused = refused,
+                refused = refused,
                 onPick = function(k)
                     edit(function(r) eachOf(r, row, function(l) setClause(l, #clauses + 1, k) end) end)
                 end },
@@ -1358,7 +1360,7 @@ local function sentence(s, kind, rules, row)
             or Grammar.ActionWords(line.moment, line.action))
             or WORDING.chooseWhat, id .. "action", {
             kind = "action", keys = keys, values = Grammar.ActionNames(line.moment), refused = refused,
-            current = line.action,
+            current = line.action, moment = line.moment,
             onPick = function(a) edit(function(r) retarget(r.lines[i], r.lines[i].moment, a, kind) end) end,
             -- One of several actions goes; a line's only action goes back to its blank.
             clear = function()
@@ -1577,7 +1579,7 @@ local function sentence(s, kind, rules, row)
             for _, r in ipairs(refused) do r.words = Grammar.ActionWords(line.moment, r.action) end
             pieces[#pieces + 1] = { text = " ", aside = true }
             local chip = word(WORDING.addAction, id .. "also", { kind = "also", keys = keys,
-                values = Grammar.ActionNames(line.moment), refused = refused,
+                values = Grammar.ActionNames(line.moment), refused = refused, moment = line.moment,
                 onPick = function(a) addAction(line, a) end }, false)
             chip.aside = true
             pieces[#pieces + 1] = chip
@@ -1909,6 +1911,43 @@ local function addLinks(s, kind, rules)
 end
 
 -- ---------------------------------------------------------------------
+-- The choice panel, for a moment, condition or action word
+-- ---------------------------------------------------------------------
+
+-- A pick in the panel: the same write as the word's strip chip, and the panel closes.
+local function panelPick(def, k)
+    if slot ~= def then return end
+    slot = nil
+    def.picked = k
+    def.onPick(k)
+end
+
+-- Opens the panel under the open word, or hides it while no panel word is open.
+local function showPanel()
+    local word = slot and Drawer.PANEL[slot.kind]
+    local anchor = word and anchors[slot.id]
+    if not (anchor and anchor:IsVisible()) then return Panel.Hide() end
+    local def = slot
+    local keys, foot = {}, {}
+    for _, k in ipairs(def.keys) do
+        if k == Drawer.DROP then foot[#foot + 1] = k else keys[#keys + 1] = k end
+    end
+    local notes = {}
+    for _, r in ipairs(def.refused or {}) do
+        notes[#notes + 1] = { text = WORDING.neverPart:format(r.words or Grammar.ClauseWords(r.cond), r.why),
+            key = r.cond or r.action }
+    end
+    Panel.Show(anchor, d, { id = def.id, word = word, keys = keys, current = def.current, kind = Grammar.Kind(shown),
+        moment = def.moment, names = { [Drawer.DROP] = WORDING.dropClause }, foot = foot, notes = notes,
+        onPick = function(k) panelPick(def, k) end,
+        onDismiss = function()
+            if slot ~= def then return end
+            slot = nil
+            Drawer.Refresh()
+        end })
+end
+
+-- ---------------------------------------------------------------------
 -- The body
 -- ---------------------------------------------------------------------
 
@@ -2074,6 +2113,7 @@ function Drawer.Refresh()
     -- A + waiting for a spell: Daylight UI's card steps aside, and so does the drawer.
     if Bridge.EditorAttach() then
         waiting = true
+        Panel.Hide()
         clip:Hide()
         if tab then tab:Hide() end
         return
@@ -2105,7 +2145,7 @@ function Drawer.Refresh()
     -- With the fold tab the drawer is drawn whole and slides; without it, it folds
     -- to its header.
     local whole = open or tab ~= nil
-    drawn = {}
+    drawn, anchors = {}, {}
     local bodyH = pad() + fillBody(whole) + pad()
     -- The strip shows only while its word is on screen.
     if slot and not drawn[slot.id] then slot = nil end
@@ -2132,6 +2172,7 @@ function Drawer.Refresh()
         clip:SetHeight(fullH)
         clip:Show()
     end
+    showPanel()
 end
 
 -- The editor picked another piece. Draw ran inside Select already, so this only
@@ -2160,12 +2201,15 @@ end
 function Drawer.Detach()
     on, waiting, shown, slot, pending, kept, refused, notices, openNext = false, nil, nil, nil, {}, {}, nil, {}, nil
     watch:UnregisterEvent("GLOBAL_MOUSE_DOWN")
+    Panel.Hide()
     Drawer.Drop()
     if clip then clip:Hide() end
     if tab then tab:Hide() end
 end
 
 function Drawer.Frame() return d end
+-- The choice panel the drawer opens under a word (Panel.lua).
+function Drawer.Panel() return Panel end
 -- The slide's window the drawer rides in, the fold tab (nil without the info
 -- panel) and the slide.
 function Drawer.Clip() return clip end

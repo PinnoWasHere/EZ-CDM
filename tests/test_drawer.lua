@@ -472,6 +472,11 @@ local function strip(Drawer)
             end
         end
     end
+    -- A moment, condition or action word's choices are in the panel.
+    for _, r in ipairs(Drawer.Panel().Rows()) do
+        out.keys[#out.keys + 1] = tostring(r.key)
+        out.chip[r.key] = r
+    end
     return out
 end
 
@@ -481,9 +486,40 @@ local function keysText(list)
     return table.concat(out, " ")
 end
 
+-- keys in the panel's order: group by group, as Grammar.PanelGroups puts them.
+local function panelOrder(G, word, keys)
+    local out = {}
+    for _, g in ipairs(G.PanelGroups(word, keys)) do
+        for _, k in ipairs(g.keys) do out[#out + 1] = k end
+    end
+    return out
+end
+
+-- The word the panel was last open on, so a pick after a pick finds it again.
+local lastPanel
+
+-- The body's word with id, or nil.
+local function wordById(Drawer, id)
+    for _, b in ipairs(body(Drawer)) do
+        for _, t in ipairs(b.tokens or {}) do
+            if t.piece and t.piece.id == id and t:IsShown() then return t end
+        end
+    end
+end
+
+-- Picks key in the strip or the panel. A pick closes the panel, so a second pick
+-- on the same word clicks that word again first.
 local function pick(Drawer, key)
+    local P = Drawer.Panel()
+    if P.IsOpen() then lastPanel = P.Id() end
     local c = strip(Drawer).chip[key]
+    if not c and not Drawer.Slot() and lastPanel then
+        local w = wordById(Drawer, lastPanel)
+        if w then w:Click() end
+        c = strip(Drawer).chip[key]
+    end
     T.truthy(c, "the strip has " .. tostring(key))
+    if P.IsOpen() then lastPanel = P.Id() end
     c:Click()
 end
 
@@ -559,12 +595,12 @@ T.test("drawer sentences: + add a line gives blanks as Daylight UI's chips, the 
     T.eq(stub.Text(wordOf(Drawer, 3, "action").text), "choose what happens")
     T.falsy(wordOf(Drawer, 3, "action").on)
     T.eq(sentences(Drawer)[3].said, "choose a moment, choose what happens.", "[choose a moment], [choose what happens].")
-    T.eq(strip(Drawer).heading, "Choose a moment:", "its strip opened")
+    T.eq(Drawer.Panel().Id(), "line:3:moment", "its panel opened")
     T.eq(db(), before, "a blank writes nothing")
     noErrors()
 end)
 
-T.test("drawer wording: every moment chip is the same phrase the sentence shows", function()
+T.test("drawer wording: every moment's panel row is its plain name, the sentence its phrase", function()
     local _, ns, Drawer, _, k, _, Ed = editorWorld()
     local G = ns.Grammar
     Ed.Select(k.clap)
@@ -572,10 +608,11 @@ T.test("drawer wording: every moment chip is the same phrase the sentence shows"
     local keys = strip(Drawer).keys
     T.truthy(#keys > 1, "the moments that fit")
     for _, m in ipairs(keys) do
-        if m == Drawer.MORE then break end
         local kind = G.Kind(k.clap)
-        T.eq(stub.Text(strip(Drawer).chip[m].text), (G.MomentWords(m, nil, kind)), m .. "'s chip is its phrase")
+        if not Drawer.Slot() then wordOf(Drawer, 3, "moment"):Click() end
+        T.eq(stub.Text(strip(Drawer).chip[m].text), G.PanelName("moment", m, nil, kind), m .. "'s row is its plain name")
         pick(Drawer, m)
+        T.isnil(Drawer.Slot(), m .. ": a pick closes the panel")
         -- A moment that takes a number shows its words up to it; the number box follows.
         local want = G.MomentWords(m, nil, kind)
         local c = ns.Conditions.Get(m)
@@ -583,6 +620,7 @@ T.test("drawer wording: every moment chip is the same phrase the sentence shows"
         T.eq(stub.Text(wordOf(Drawer, 3, "moment").text), want, m .. ": the sentence shows the same")
     end
     -- Always takes no comma: "Always show."
+    wordOf(Drawer, 3, "moment"):Click()
     pick(Drawer, "always")
     T.eq(sentences(Drawer)[3].said, "Always choose what happens.")
     local m, a = wordOf(Drawer, 3, "moment"), wordOf(Drawer, 3, "action")
@@ -602,26 +640,23 @@ T.test("drawer strip: lists exactly what Grammar.Words allows, the current one l
         moments[#moments + 1] = w.moment
         actions[w.moment] = w.actions
     end
-    -- Advanced words wait behind more…, the strip's last chip.
-    if ns.Conditions.AnyAdvanced() then moments[#moments + 1] = Drawer.MORE end
     T.eq(keysText(strip(Drawer).keys), "", "nothing until a word is clicked")
     wordOf(Drawer, 1, "moment"):Click()
     local s = strip(Drawer)
-    T.eq(s.heading, "Choose a moment:")
-    T.eq(keysText(s.keys), keysText(moments), "the moments that fit")
-    T.truthy(s.chip.ready.on, "the current one is lit (SetOn)")
+    T.isnil(s.heading, "the panel, not the strip")
+    T.eq(keysText(s.keys), keysText(panelOrder(G, "moment", moments)), "the moments that fit, by group")
+    T.truthy(s.chip.ready.on, "the current one is lit")
     T.falsy(s.chip.cooldown.on)
-    T.truthy(s.chip.ready.SetOn, "each is Daylight UI's chip")
     T.eq(stub.Text(s.chip.usable.text), "When castable again", "in the player's words")
     wordOf(Drawer, 1, "moment"):Click()
     T.isnil(Drawer.Slot(), "a second click closes it")
     T.eq(keysText(strip(Drawer).keys), "")
     wordOf(Drawer, 1, "action"):Click()
-    T.eq(keysText(strip(Drawer).keys), keysText(actions.ready), "the actions that fit when ready")
+    T.eq(keysText(strip(Drawer).keys), keysText(panelOrder(G, "action", actions.ready)), "the actions that fit when ready")
     wordOf(Drawer, 1, "color"):Click()
     T.eq(keysText(strip(Drawer).keys), "accent pick", "a glow's color")
     wordOf(Drawer, 2, "action"):Click()
-    T.eq(keysText(strip(Drawer).keys), keysText(actions.cooldown), "gray fits an icon on cooldown")
+    T.eq(keysText(strip(Drawer).keys), keysText(panelOrder(G, "action", actions.cooldown)), "gray fits an icon on cooldown")
     fadeWord(Drawer):Click()
     T.eq(#strip(Drawer).keys, 20, "the see-through amount, 0 to 95%")
     addLink(Drawer, "group"):Click()
@@ -638,7 +673,7 @@ T.test("drawer strip: lists exactly what Grammar.Words allows, the current one l
     for _, w in ipairs(G.Words(G.Kind(k.rage))) do
         if w.moment == "cooldown" then want = w.actions end
     end
-    T.eq(keysText(strip(Drawer).keys), keysText(want), "a bar's cooldown actions")
+    T.eq(keysText(strip(Drawer).keys), keysText(panelOrder(G, "action", want)), "a bar's cooldown actions")
     T.falsy(strip(Drawer).chip.gray, "no gray for a bar")
     -- A buff: its own moments.
     AB.CdmData.AddPiece(set, k.shout, "icon", 200, 0)
@@ -647,8 +682,7 @@ T.test("drawer strip: lists exactly what Grammar.Words allows, the current one l
     addLink(Drawer, "line"):Click()
     local shoutMoments = {}
     for _, w in ipairs(G.Words(G.Kind(k.shout), { drawer = true })) do shoutMoments[#shoutMoments + 1] = w.moment end
-    if ns.Conditions.AnyAdvanced() then shoutMoments[#shoutMoments + 1] = Drawer.MORE end
-    T.eq(keysText(strip(Drawer).keys), keysText(shoutMoments), "a buff's moments")
+    T.eq(keysText(strip(Drawer).keys), keysText(panelOrder(G, "moment", shoutMoments)), "a buff's moments")
     noErrors()
 end)
 
@@ -667,23 +701,29 @@ T.test("drawer strip: shows only while a word is picked, else only the hint", fu
     Ed.Select(k.rage)
     T.eq(#sentences(Drawer), 0, "a spell with no lines")
     noStrip(Drawer, "a spell with no lines")
-    -- Picking a blank shows the strip.
+    -- Picking a blank moment opens the panel; the strip keeps its hint.
     addLink(Drawer, "line"):Click()
-    T.eq(strip(Drawer).heading, Drawer.HEADINGS.moment, "picking a blank shows its strip")
+    T.eq(Drawer.Panel().Id(), "line:1:moment", "picking a blank opens its panel")
     T.truthy(#strip(Drawer).keys > 0)
-    T.isnil(strip(Drawer).hint, "no hint while it shows")
+    T.isnil(strip(Drawer).heading, "no strip heading")
+    T.eq(strip(Drawer).hint, Drawer.HINT, "the strip keeps its hint")
     -- Removing the line whose blank is open closes it.
     sentences(Drawer)[1].remove:Click()
     T.eq(#sentences(Drawer), 0)
     noStrip(Drawer, "the line went")
-    -- After a pick, the strip stays on its word.
+    T.falsy(Drawer.Panel().IsOpen(), "the panel went with it")
+    -- A pick closes the panel.
     addLink(Drawer, "line"):Click()
     pick(Drawer, "cooldown")
-    T.eq(strip(Drawer).heading, Drawer.HEADINGS.moment, "after a pick")
+    noStrip(Drawer, "after a moment pick")
     wordOf(Drawer, 1, "action"):Click()
-    T.eq(strip(Drawer).heading, Drawer.HEADINGS.action)
+    T.eq(Drawer.Panel().Id(), "line:1:action")
     pick(Drawer, "hide")
-    T.eq(strip(Drawer).heading, Drawer.HEADINGS.action, "after a pick that writes")
+    noStrip(Drawer, "after a pick that writes")
+    -- Any other word still opens the strip.
+    addLink(Drawer, "group"):Click()
+    T.eq(strip(Drawer).heading, Drawer.HEADINGS.group, "a group word's strip")
+    T.falsy(Drawer.Panel().IsOpen())
     -- A change of spell.
     Ed.Select(k.clap)
     noStrip(Drawer, "another spell")
@@ -715,7 +755,7 @@ T.test("drawer writes: a pick writes the right fields live, and Daylight UI's ca
     T.eq(pieceOf(k.clap).onCd, "hide", "saved at once")
     T.eq(cardReads(AB, "onCd"), "hide", "Daylight UI's card reads it back")
     T.eq(redraws, 1, "the editor redrew")
-    T.eq(Drawer.Slot().kind, "action", "the strip stays")
+    T.isnil(Drawer.Slot(), "the panel closes")
     T.eq(said(Drawer), "When ready, glow with the spell's style in gold.\nWhile on cooldown, hide.", "drawn again from the layout")
     -- When ready to when castable again: the glow moves, its color with it.
     for i = #log, 1, -1 do log[i] = nil end
@@ -765,6 +805,7 @@ T.test("drawer writes: the see-through amount, a sound and a glow color", functi
     _G.ColorPickerFrame = { SetupColorPickerAndShow = function(_, t) info = t end,
         GetColorRGB = function() return 1, 0, 0 end, HookScript = function() end }
     local ok, err = pcall(function()
+        wordOf(Drawer, 1, "action"):Click()
         pick(Drawer, "glow")
         wordOf(Drawer, 1, "color"):Click()
         pick(Drawer, "pick")
@@ -1111,7 +1152,7 @@ T.test("drawer buff extras: hide the sweep, color it (with its alpha), offered a
     pick(Drawer, "up")
     wordOf(Drawer, 1, "action"):Click()
     T.truthy(strip(Drawer).chip.nosweep and strip(Drawer).chip.tint, "both sweep words while active")
-    T.eq(stub.Text(strip(Drawer).chip.nosweep.text), "hide the sweep")
+    T.eq(stub.Text(strip(Drawer).chip.nosweep.text), "Hide the sweep", "its plain name, capitalized")
     pick(Drawer, "nosweep")
     T.eq(pieceOf(k.shout).noDurationSwipe, true, "written live")
     T.eq(sentences(Drawer)[1].said, "While active, hide the sweep.")
@@ -1400,15 +1441,15 @@ end)
 T.test("drawer polish: plain words are one run per line, so a gap is one space", function()
     local _, _, Drawer, _, k, _, Ed = editorWorld()
     Ed.Select(k.clap)
-    wordOf(Drawer, 1, "moment"):Click()
+    fadeWord(Drawer):Click()
     local heading
     for _, b in ipairs(Drawer.Parts().stripStack.pieces) do
         if b:IsShown() and b.tokens and not b.choices and not b.shared then heading = b end
     end
-    T.eq(heading.said, "Choose a moment:")
+    T.eq(heading.said, "Choose how much shows:")
     local shown = {}
     for _, t in ipairs(heading.tokens) do shown[#shown + 1] = stub.Text(t.text) end
-    T.deq(shown, { "Choose a moment:" }, "one font string, Daylight UI's own spacing")
+    T.deq(shown, { "Choose how much shows:" }, "one font string, Daylight UI's own spacing")
     noErrors()
 end)
 
@@ -1956,37 +1997,27 @@ local function pressOn(Drawer, control, stackName)
     stub.MouseLeave(Drawer.Clip())
 end
 
-T.test("drawer strip stays: a pick keeps it open on the same word with the new pick lit", function()
+T.test("drawer panel: a pick writes and closes it; opened again, the new pick is lit", function()
     local _, _, Drawer, _, k, _, Ed = editorWorld()
     Ed.Select(k.clap)
     T.isnil(Drawer.Slot(), "closed to start with")
     wordOf(Drawer, 2, "action"):Click()
-    T.eq(strip(Drawer).heading, Drawer.HEADINGS.action)
+    T.eq(Drawer.Panel().Id(), "line:2:action")
     T.truthy(strip(Drawer).chip.fade.on, "see-through is lit")
-    local stripFrame, hides = Drawer.Parts().strip, 0
-    local keep = stripFrame.SetShown
-    stripFrame.SetShown = function(self, on) if not on then hides = hides + 1 end return keep(self, on) end
     pick(Drawer, "hide")
     T.eq(pieceOf(k.clap).onCd, "hide", "the pick wrote")
-    T.truthy(Drawer.Slot(), "the strip stays")
-    T.eq(Drawer.Slot().kind, "action", "on the same word")
-    T.eq(strip(Drawer).heading, Drawer.HEADINGS.action, "same heading")
+    T.isnil(Drawer.Slot(), "the panel closed")
+    T.falsy(Drawer.Panel().IsOpen())
+    T.eq(sentences(Drawer)[2].said, "While on cooldown, hide.", "the sentence redrew")
+    wordOf(Drawer, 2, "action"):Click()
     T.truthy(strip(Drawer).chip.hide.on, "the new pick is lit")
     T.falsy(strip(Drawer).chip.fade.on, "the old one is not")
-    T.eq(sentences(Drawer)[2].said, "While on cooldown, hide.", "the sentence above redrew")
-    -- Several picks in a row, no click on the word between them.
     pick(Drawer, "fade")
     T.eq(pieceOf(k.clap).onCd, "fade")
-    T.truthy(strip(Drawer).chip.fade.on and not strip(Drawer).chip.hide.on, "back to see-through, lit")
-    pick(Drawer, "hide")
-    T.eq(pieceOf(k.clap).onCd, "hide", "a third pick still lands on line 2")
-    T.truthy(Drawer.Slot() and strip(Drawer).chip.hide.on)
-    T.eq(hides, 0, "the strip's frame never hid between picks")
-    stripFrame.SetShown = keep
     noErrors()
 end)
 
-T.test("drawer strip stays: it follows a line the grammar moves, and a blank filling in", function()
+T.test("drawer panel: a line the grammar moves, and a new line's blanks", function()
     local _, _, Drawer, _, k, _, Ed = editorWorld()
     Ed.Select(k.clap)
     -- "When ready" becomes "When castable again", which reads after the cooldown line.
@@ -1994,27 +2025,23 @@ T.test("drawer strip stays: it follows a line the grammar moves, and a blank fil
     pick(Drawer, "usable")
     local at = sentenceStarting(Drawer, "When castable again")
     T.eq(at, 2, "the line moved down")
-    T.eq(Drawer.Slot().id, "line:2:moment", "the strip went with it")
-    T.eq(Drawer.Slot().kind, "moment")
+    T.isnil(Drawer.Slot(), "the panel closed")
+    wordOf(Drawer, 2, "moment"):Click()
     T.truthy(strip(Drawer).chip.usable.on and not strip(Drawer).chip.ready.on, "lit on its new moment")
     -- A pick from here changes that line, not the one now at index 1.
     pick(Drawer, "ready")
     T.eq(sentenceStarting(Drawer, "When ready"), 1, "back up")
-    T.eq(Drawer.Slot().id, "line:1:moment")
-    T.truthy(strip(Drawer).chip.ready.on)
     T.eq(pieceOf(k.clap).readyGlow, true)
-    -- A new line: the first blank stays open, then each pick moves on to the next click.
+    -- A new line: its first blank opens the panel; a pick closes it.
     addLink(Drawer, "line"):Click()
-    T.eq(Drawer.Slot().id, "line:3:moment")
+    T.eq(Drawer.Panel().Id(), "line:3:moment")
     pick(Drawer, "unusable")
-    T.eq(Drawer.Slot().id, "line:3:moment", "half a line: the strip stays on its moment")
-    T.truthy(strip(Drawer).chip.unusable.on, "the pick lit")
+    T.isnil(Drawer.Slot(), "half a line: the panel closed")
+    T.eq(sentences(Drawer)[3].said, "When it can't be used, choose what happens.")
     wordOf(Drawer, 3, "action"):Click()
     pick(Drawer, "hide")
     T.eq(pieceOf(k.clap).onUnusable, "hide", "written once both were filled")
-    local now = sentenceStarting(Drawer, "When it can't be used")
-    T.eq(Drawer.Slot().id, "line:" .. now .. ":action", "the strip stays on that line's action, wherever it went")
-    T.truthy(strip(Drawer).chip.hide.on)
+    T.isnil(Drawer.Slot())
     noErrors()
 end)
 
@@ -2076,13 +2103,13 @@ T.test("drawer strip stays: scroll positions are kept while the spell and word a
     S.Scrolled = function() return 21 end
     B.ScrollTo = function(_, v) at.body = v end
     S.ScrollTo = function(_, v) at.strip = v end
-    wordOf(Drawer, 2, "action"):Click()
+    fadeWord(Drawer):Click()
     T.eq(at.body, 37, "opening a strip leaves the body where it was")
     T.eq(at.strip, 0, "a strip just opened starts at its top")
-    pick(Drawer, "hide")
+    pick(Drawer, 50)
     T.eq(at.body, 37, "a pick leaves the body where it was")
     T.eq(at.strip, 21, "and the strip too")
-    wordOf(Drawer, 1, "moment"):Click()
+    wordOf(Drawer, 1, "color"):Click()
     T.eq(at.strip, 0, "another word's strip starts at the top")
     T.eq(at.body, 37)
     Ed.Select(k.rage)
@@ -2094,26 +2121,31 @@ end)
 T.test("drawer strip closes: the same word again, another word switches it, a spell change, a fold", function()
     local _, _, Drawer, _, k, _, Ed = editorWorld()
     Ed.Select(k.clap)
+    local P = Drawer.Panel()
     wordOf(Drawer, 1, "moment"):Click()
-    pick(Drawer, "usable")
-    T.truthy(Drawer.Slot(), "open after a pick")
-    wordOf(Drawer, 2, "moment"):Click()
+    T.eq(P.Id(), "line:1:moment", "open")
+    wordOf(Drawer, 1, "moment"):Click()
     T.isnil(Drawer.Slot(), "a click on the same word closes it")
+    T.falsy(P.IsOpen())
     noStrip(Drawer, "the same word again")
     wordOf(Drawer, 1, "moment"):Click()
     T.eq(Drawer.Slot().kind, "moment")
     wordOf(Drawer, 1, "action"):Click()
-    T.eq(Drawer.Slot().kind, "action", "a click on another word moves the strip")
-    T.eq(strip(Drawer).heading, Drawer.HEADINGS.action)
-    pick(Drawer, "hide")
-    T.truthy(Drawer.Slot())
+    T.eq(Drawer.Slot().kind, "action", "a click on another word moves the panel")
+    T.eq(P.Id(), "line:1:action")
+    fadeWord(Drawer):Click()
+    T.eq(strip(Drawer).heading, Drawer.HEADINGS.fade, "a strip word takes over")
+    T.falsy(P.IsOpen(), "and the panel closes")
+    wordOf(Drawer, 1, "action"):Click()
+    T.truthy(P.IsOpen())
     Ed.Select(k.rend)
     noStrip(Drawer, "another spell")
+    T.falsy(P.IsOpen())
     addLink(Drawer, "line"):Click()
-    pick(Drawer, "cooldown")
-    T.truthy(Drawer.Slot())
+    T.truthy(P.IsOpen())
     Drawer.Tab():Click()
     T.isnil(Drawer.Slot(), "a fold")
+    T.falsy(P.IsOpen())
     Drawer.Tab():Click()
     noStrip(Drawer, "unfolded again")
     noErrors()
@@ -2123,10 +2155,10 @@ T.test("drawer strip closes: the editor closing", function()
     local _, _, Drawer, _, k, _, Ed = editorWorld()
     Ed.Select(k.clap)
     wordOf(Drawer, 2, "action"):Click()
-    pick(Drawer, "hide")
-    T.truthy(Drawer.Slot())
+    T.truthy(Drawer.Panel().IsOpen())
     Ed.Close()
     T.isnil(Drawer.Slot(), "closed with the editor")
+    T.falsy(Drawer.Panel().IsOpen())
     Ed.Open()
     Ed.Select(k.clap)
     noStrip(Drawer, "back open")
@@ -2136,18 +2168,25 @@ end)
 T.test("drawer strip closes: a press in empty drawer space or outside it, not on a control", function()
     local _, _, Drawer, _, k, _, Ed = editorWorld()
     Ed.Select(k.clap)
-    wordOf(Drawer, 2, "action"):Click()
-    pick(Drawer, "hide")
+    fadeWord(Drawer):Click()
     T.truthy(Drawer.Slot())
     -- A chip, a word, the + links, a remove button and the scroll bars are controls.
-    pressOn(Drawer, strip(Drawer).chip.fade, "stripStack")
+    pressOn(Drawer, strip(Drawer).chip[25], "stripStack")
     T.truthy(Drawer.Slot(), "a press on a chip keeps it")
-    pick(Drawer, "fade")
-    T.truthy(Drawer.Slot() and strip(Drawer).chip.fade.on, "and the click still picks")
+    pick(Drawer, 25)
+    T.truthy(Drawer.Slot() and strip(Drawer).chip[25].on, "and the click still picks")
     pressOn(Drawer, wordOf(Drawer, 1, "moment"), "bodyStack")
     T.truthy(Drawer.Slot(), "a press on a word keeps it, its click moves it")
     wordOf(Drawer, 1, "moment"):Click()
     T.eq(Drawer.Slot().kind, "moment")
+    -- The panel itself, a row and its search box.
+    local P = Drawer.Panel()
+    stub.MouseEnter(P.Frame())
+    stub.MouseEnter(P.Rows()[1])
+    stub.FireEvent("GLOBAL_MOUSE_DOWN", "LeftButton")
+    stub.MouseLeave(P.Rows()[1])
+    stub.MouseLeave(P.Frame())
+    T.truthy(Drawer.Slot() and P.IsOpen(), "a press on the panel keeps it")
     pressOn(Drawer, addLink(Drawer, "group"), "bodyStack")
     T.truthy(Drawer.Slot(), "a press on an add link keeps it")
     pressOn(Drawer, sentences(Drawer)[1].remove, "bodyStack")
@@ -2168,6 +2207,7 @@ T.test("drawer strip closes: a press in empty drawer space or outside it, not on
     stub.FireEvent("GLOBAL_MOUSE_DOWN", "LeftButton")
     stub.MouseLeave(Drawer.Clip())
     noStrip(Drawer, "a press on empty drawer space")
+    T.falsy(Drawer.Panel().IsOpen(), "the panel closed")
     T.eq(sentences(Drawer)[2].said, "While on cooldown, fade.", "the pick stays written")
     -- Anywhere outside.
     wordOf(Drawer, 1, "moment"):Click()
@@ -2199,7 +2239,7 @@ T.test("drawer strip stays: a sound chip previews and the strip stays for the ne
     Ed.Select(k.clap)
     wordOf(Drawer, 1, "action"):Click()
     pick(Drawer, "sound")
-    T.eq(Drawer.Slot().kind, "action")
+    T.isnil(Drawer.Slot(), "the action panel closed")
     local played = {}
     local keep = DUI.Sound.Alert
     DUI.Sound.Alert = function(key) played[#played + 1] = key; return keep(key) end

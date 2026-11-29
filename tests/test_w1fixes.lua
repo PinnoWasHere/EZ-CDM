@@ -162,6 +162,12 @@ local function strip(Drawer)
             end
         end
     end
+    -- A moment, condition or action word's choices are in the panel.
+    for _, r in ipairs(Drawer.Panel().Rows()) do
+        out.keys[#out.keys + 1] = tostring(r.key)
+        out.chip[r.key] = r
+    end
+    for _, n in ipairs(Drawer.Panel().Notes()) do out.said[#out.said + 1] = n:GetText() end
     return out
 end
 
@@ -401,32 +407,18 @@ end)
 -- 4. more…
 -- ---------------------------------------------------------------------
 
-T.test("fix 4: more… shows in the moment strip and the clause strip while an advanced condition exists", function()
+T.test("fix 4: the panel has no more… chip; the more switch adds the advanced words to it", function()
     local _, ns, AB, key = world()
     write(ns, AB, key, { line("boss", "gray") })
+    local Drawer = editor(ns, AB, key)
+    wordOf(Drawer, 1, "moment"):Click()
+    local fewer = #strip(Drawer).keys
+    T.isnil(strip(Drawer).chip["\1more"], "no more… chip")
     ns.Settings.Set("more", true)
-    local Drawer = editor(ns, AB, key)
-    wordOf(Drawer, 1, "moment"):Click()
-    T.truthy(strip(Drawer).chip[Drawer.MORE], "moment strip: fewer, with more on")
+    T.truthy(#strip(Drawer).keys > fewer, "the moment panel gains the advanced words")
     wordOf(Drawer, 1, "and"):Click()
-    T.truthy(strip(Drawer).chip[Drawer.MORE], "clause strip")
+    T.isnil(strip(Drawer).chip["\1more"], "none in the clause panel either")
     ns.Settings.Set("more", false)
-    noErrors()
-end)
-
-T.test("fix 4: with no advanced condition there is no more… chip", function()
-    local _, ns, AB, key = world({ bare = true })
-    -- The shipped advanced ones (in combat, in a group...) made plain for this check.
-    local was = {}
-    for _, c in ipairs(ns.Conditions.List()) do
-        was[c] = c.advanced
-        c.advanced = nil
-    end
-    write(ns, AB, key, { line("blocked", "gray") })
-    local Drawer = editor(ns, AB, key)
-    wordOf(Drawer, 1, "moment"):Click()
-    T.isnil(strip(Drawer).chip[Drawer.MORE])
-    for c, v in pairs(was) do c.advanced = v end
     noErrors()
 end)
 

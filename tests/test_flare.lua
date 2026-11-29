@@ -299,6 +299,11 @@ local function strip(Drawer)
             end
         end
     end
+    -- A moment, condition or action word's choices are in the panel.
+    for _, r in ipairs(Drawer.Panel().Rows()) do
+        out.keys[#out.keys + 1] = tostring(r.key)
+        out.chip[r.key] = r
+    end
     return out
 end
 
@@ -315,7 +320,8 @@ T.test("flare drawer: picked as an action, it says Proc Alerts' own picks in wor
     local Drawer = editor(ns, AB, key)
     wordOf(Drawer, 1, "action"):Click()
     local keys = " " .. table.concat(strip(Drawer).keys, " ") .. " "
-    T.truthy(keys:find(" screen flare pulse ", 1, true), keys)
+    T.truthy(keys:find(" flare ", 1, true), keys)
+    T.eq(strip(Drawer).chip.flare.group, "effects", "in the Effects column")
     strip(Drawer).chip.flare:Click()
     T.deq(ns.Conditions.Rule(key), { notUsable = { flare = true } }, "written at once, nothing picked")
     T.eq(sentences(Drawer)[1].said, "When it can't be used, flare around me (Sunrise, Pulse, Proc Alerts' sound).")

@@ -471,6 +471,12 @@ local function strip(Drawer)
         end
         if b:IsShown() and b.never then out.never[#out.never + 1] = b.never end
     end
+    -- A moment, condition or action word's choices are in the panel.
+    for _, r in ipairs(Drawer.Panel().Rows()) do
+        out.keys[#out.keys + 1] = tostring(r.key)
+        out.chip[r.key] = r
+    end
+    for _, n in ipairs(Drawer.Panel().Notes()) do out.never[#out.never + 1] = n.key end
     return out
 end
 

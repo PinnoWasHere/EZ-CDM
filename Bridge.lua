@@ -164,6 +164,18 @@ Bridge.NEEDS = {
     -- bar paints its gradient
     "DaylightUI.Style.NoteFill",
     "DaylightUI.Style.Neutral",
+    -- Panel: the choice panel under a word, built from Daylight UI's menu parts
+    -- (buildMenu, W.OpenMenu): the rows' rounded band, the drop it slides in from,
+    -- the heading's capitals, its slide-in, Escape and sounds
+    "DaylightUI.Widgets.Round",
+    "DaylightUI.Widgets.MENU_DROP",
+    "DaylightUI.Style.Upper",
+    "DaylightUI.Motion.SlideIn",
+    "DaylightUI.Motion.EscapeFor",
+    "DaylightUI.Motion.EscapeShown",
+    "DaylightUI.Win.Keys",
+    "DaylightUI.Win.KeysOn",
+    "DaylightUI.Sound.Play",
 }
 
 -- NEEDS entries that are tables kept by a lowercase name.
@@ -779,6 +791,32 @@ end
 -- Daylight UI's chip: a small rounded pill that lights on hover and fills with
 -- the accent while on (b.SetOn). b.FitWidth() sizes it; the caller sets OnClick.
 function Bridge.Chip(parent, text) return call("DaylightUI.Widgets.Chip", parent, text) end
+
+-- ---------------------------------------------------------------------
+-- The choice panel (Panel.lua): Daylight UI's menu parts, passed straight through
+-- ---------------------------------------------------------------------
+
+-- Daylight UI's rounded rectangle texture on parent, the menu rows' hover band.
+function Bridge.Round(parent, layer) return call("DaylightUI.Widgets.Round", parent, layer) end
+-- The px a menu drops out of its owner as it opens.
+function Bridge.MenuDrop() return Bridge.Resolve("DaylightUI.Widgets.MENU_DROP") end
+-- A heading's text in capitals, as the menu's heading rows show it.
+function Bridge.Upper(text) return call("DaylightUI.Style.Upper", text) end
+-- Fades frame in while it glides from dx, dy back to rest (visual only).
+function Bridge.SlideIn(frame, dx, dy, dur) return call("DaylightUI.Motion.SlideIn", frame, dx, dy, dur) end
+-- A hidden stand-in in the game's Escape list; close() runs when Escape hides it.
+-- Bridge.EscapeShown(esc, on) shows it while the panel is open.
+function Bridge.EscapeFor(close) return call("DaylightUI.Motion.EscapeFor", close) end
+function Bridge.EscapeShown(esc, on)
+    if esc then return call("DaylightUI.Motion.EscapeShown", esc, on) end
+end
+-- Daylight UI's window keys on frame: handler(key) answers true for a key it takes.
+-- Out of a fight Escape stops there, so the editor under the panel stays.
+-- Bridge.KeysOn(frame, on) turns them on while the panel is open.
+function Bridge.Keys(frame, handler) return call("DaylightUI.Win.Keys", frame, handler) end
+function Bridge.KeysOn(frame, on) return call("DaylightUI.Win.KeysOn", frame, on) end
+-- One of Daylight UI's interface sounds by name ("click", "dismiss").
+function Bridge.PlaySound(name) return call("DaylightUI.Sound.Play", name) end
 
 -- Whether Daylight UI has its copy box.
 function Bridge.CanShowText() return type(Bridge.Resolve("DaylightUI.Profiles.ShowText")) == "function" end

@@ -31,7 +31,7 @@ SWEEP = ["test_sweep_a", "test_sweep_b", "test_sweep_c", "test_sweep_d", "test_s
 # Draft; Draft reads Grammar and Effects; all of them read Bridge. Grammar reads the
 # aura links and Effects. Start reads Grammar's words, and shares the editor's hooks
 # with Drawer. Tour lights Start's and Drawer's parts. Effects' tests write
-# through Draft.
+# through Draft. Drawer opens Panel for its moment, condition and action words.
 BUILT_ON = {
     "Bridge.lua": ["test_bridge", "test_grammar", "test_draft", "test_start", "test_drawer", "test_effects", "test_tour"] + SWEEP,
     "Grammar.lua": ["test_grammar", "test_draft", "test_start", "test_drawer", "test_effects", "test_tour"] + SWEEP,
@@ -39,7 +39,8 @@ BUILT_ON = {
     "Effects.lua": ["test_effects", "test_grammar", "test_draft", "test_drawer"] + SWEEP,
     "Draft.lua": ["test_draft", "test_drawer", "test_effects"] + SWEEP,
     "Start.lua": ["test_start", "test_drawer", "test_tour"],
-    "Drawer.lua": ["test_drawer", "test_start", "test_tour"],
+    "Drawer.lua": ["test_drawer", "test_panel", "test_start", "test_tour"],
+    "Panel.lua": ["test_panel", "test_drawer"],
     "Tour.lua": ["test_tour"],
     "Looks.lua": ["test_looks", "test_overlay", "test_drawer", "test_draft"] + SWEEP,
 }

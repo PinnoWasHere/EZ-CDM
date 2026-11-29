@@ -468,6 +468,12 @@ local function strip(Drawer)
             end
         end
     end
+    -- A moment, condition or action word's choices are in the panel.
+    for _, r in ipairs(Drawer.Panel().Rows()) do
+        out.keys[#out.keys + 1] = tostring(r.key)
+        out.chip[r.key] = r
+    end
+    for _, n in ipairs(Drawer.Panel().Notes()) do out.never[n.key] = n:GetText() end
     return out
 end
 
@@ -485,16 +491,17 @@ T.test("drawer: and … after the last action adds one; the strip says why for t
     T.eq(tokens[#tokens - 1].piece.word, "also", "after the last action, before the stop")
     also:Click()
     local s = strip(Drawer)
-    T.eq(s.heading, "Choose what else happens:")
+    T.eq(Drawer.Panel().Id(), "line:1:also", "the and … chip opens the panel")
     T.falsy(has(s.keys, "glow"), "not the action it has")
     T.truthy(has(s.keys, "pulse") and has(s.keys, "gray"), table.concat(s.keys, " "))
     s.chip.gray:Click()
     T.deq(ns.Conditions.Rule(key), { cantCast = { glow = true, gray = true } }, "written at once")
     T.eq(#sentences(Drawer), 1, "still one line")
     T.eq(sentences(Drawer)[1].said, "When not ready, glow with the spell's style in the accent color and turn gray.")
-    -- The strip stays open on the chip, now refusing the swap beside the gray.
+    -- Opened again, the panel refuses the swap beside the gray.
+    T.isnil(Drawer.Slot(), "the pick closed the panel")
+    wordOf(Drawer, 1, "also"):Click()
     s = strip(Drawer)
-    T.eq(s.heading, "Choose what else happens:", "the strip stays open for the next pick")
     T.truthy(s.never.swap, "the swap is refused")
     T.truthy(s.never.swap:find("turn gray and swap the icon at once", 1, true), s.never.swap)
     noErrors()
@@ -580,7 +587,7 @@ T.test("repro: a report's line of several actions prints as one sentence, each a
     T.eq(#missed, 0, "every piece placed")
     local key = R.Keys(w, report)[1]
     local about = table.concat(R.Describe(w, report, key), "\n")
-    T.truthy(about:find("When not ready, glow, pulse in the color you picked, and play", 1, true), about)
+    T.truthy(about:find("When not ready, glow, pulse, and play", 1, true), about)
     T.truthy(about:find("+ {action=pulse,moment=blocked", 1, true), about)
     noErrors()
 end)

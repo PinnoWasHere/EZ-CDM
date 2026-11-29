@@ -438,10 +438,15 @@ local function strip(Drawer)
             end
         end
     end
+    -- A moment, condition or action word's choices are in the panel.
+    for _, r in ipairs(Drawer.Panel().Rows()) do
+        out.keys[#out.keys + 1] = tostring(r.key)
+        out.chip[r.key] = r
+    end
     return out
 end
 
-T.test("engine drawer: the moment strip hides combat-dead words and keeps advanced ones behind more…", function()
+T.test("engine drawer: the moment panel hides combat-dead words; advanced ones follow the more setting", function()
     local _, ns, AB, key = world()
     write(ns, AB, key, { line("boss", "gray") })
     local Drawer = editor(ns, AB, key)
@@ -451,12 +456,11 @@ T.test("engine drawer: the moment strip hides combat-dead words and keeps advanc
     T.truthy(keys:find(" boss "), "boss offered")
     T.falsy(keys:find(" calm "), "an out-of-combat condition is never offered")
     T.falsy(keys:find(" soon "), "advanced hidden")
-    T.truthy(s.chip[Drawer.MORE], "a more… chip")
-    s.chip[Drawer.MORE]:Click()
-    T.eq(ns.Settings.Get("more"), true, "it flips EZ-CDM's setting")
+    T.isnil(s.chip["\1more"], "no more… chip in the panel")
+    ns.Settings.Set("more", true)
     keys = " " .. table.concat(strip(Drawer).keys, " ") .. " "
     T.truthy(keys:find(" soon "), "advanced shown")
-    T.truthy(Drawer.Slot(), "the strip stayed open")
+    T.truthy(Drawer.Slot() and Drawer.Panel().IsOpen(), "the panel stayed open")
     noErrors()
 end)
 
@@ -468,8 +472,10 @@ T.test("engine drawer: the and … chip adds a clause; a clause word changes or 
     T.truthy(add, "an and … chip on the line")
     T.eq(add.piece.kind, "chip", "a blank, Daylight UI's chip")
     add:Click()
-    T.eq(table.concat(strip(Drawer).keys, " "), "cantCast notUsable noMana noBuff onlyGcd offCooldown formBattle formDefensive formBerserker playerLow powerLow cooling near low " .. Drawer.MORE,
-        "the parts the line can take, and more… for the advanced one")
+    local keys = strip(Drawer).keys
+    table.sort(keys)
+    T.eq(table.concat(keys, " "), "cantCast cooling formBattle formBerserker formDefensive low near noBuff noMana notUsable offCooldown onlyGcd playerLow powerLow",
+        "the parts the line can take, the advanced one left out")
     strip(Drawer).chip.near:Click()
     T.deq(ns.Conditions.Rule(key), { boss = { gray = { clauses = { { cond = "near" } } } } }, "written at once")
     T.eq(sentences(Drawer)[1].said, "When my target is a boss and my target is near, turn gray.")
@@ -479,7 +485,8 @@ T.test("engine drawer: the and … chip adds a clause; a clause word changes or 
     s.chip.low:Click()
     T.deq(ns.Conditions.Rule(key), { boss = { gray = { clauses = { { cond = "low" } } } } })
     T.isnil(wordOf(Drawer, 1, "and"), "no more parts after a client one")
-    T.truthy(Drawer.Slot(), "the strip stays open on the clause")
+    T.isnil(Drawer.Slot(), "the panel closed")
+    wordOf(Drawer, 1, "clause"):Click()
     strip(Drawer).chip[Drawer.DROP]:Click()
     T.deq(ns.Conditions.Rule(key), { boss = { gray = true } }, "removed")
     noErrors()
