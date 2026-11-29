@@ -2,13 +2,15 @@ EZ-CDM is a plugin for Daylight UI. It adds an "EZ" drawer to Daylight UI's Cool
 Manager editor. Click a spell in your layout, and the drawer shows what that spell does as
 plain sentences, for example:
 
-- When it's ready, glow.
-- While it's cooling down, turn it gray.
-- When it's about to fall off (3 seconds before), glow, and play a sound.
-- When my target is a boss and my target is below 20% health, pulse it.
+- When ready, glow.
+- While on cooldown, turn gray and hide the sweep.
+- When about to fall off, glow and play a sound.
+- While on cooldown and in combat, fill with remaining time.
 
-Click any word to change it. A row of choices opens under the sentences, and your pick is
-written to the spell at once. The editor redraws so you see the result on the real icon.
+Click any word to change it. A panel opens under it with the choices in groups and a search
+box, and your pick is written to the spell at once. The editor redraws so you see the result
+on the real icon. How a line looks (glow style, colors, sound) sits on a quiet row under its
+sentence.
 
 Many sentences are Daylight UI Cooldown Manager settings, written for you. What Daylight UI
 doesn't do, EZ-CDM draws on top of Daylight UI's icons with Daylight UI's own looks (see

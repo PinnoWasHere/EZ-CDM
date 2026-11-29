@@ -1,18 +1,20 @@
-# EZ-CDM 1.3.0
+# EZ-CDM 2.0.0
 
-A flash can keep going while its line is true, a fill's color can shift with the amount, and the fill moments take "and".
+A new editor: each line reads as one calm sentence, and a click on a word opens one panel of choices right under it.
 
 ## New
-- Looks: "Flash it again and again": the flash repeats every 1.2 seconds while its line is true
-- Looks: Flare around me offers Daylight UI 2.4.1's Strike animation
-- Looks: A fill's color can shift with the amount, as Daylight UI's health bar does: green with much left, red with little, whichever way it fills. It works in a fight
-- Lines: "While it's cooling down" and "While it's active" take "and" parts, and "it's on cooldown" and "its buff is up" are parts after "and" on other lines
+- Drawer: A click on a word opens a panel under it, its choices in grouped columns (Effects, Icon, Alerts; The spell, My target, Me) with a search box. Type everyday words such as "on cooldown" or "oom"
+- Drawer: How a line looks sits on a quiet row under its sentence: glow style and color, fill direction and color, sound, repeat, opacity, alert timing
+- Drawer: "+ and" at the end of that row adds a condition or another action. When nothing else can join a line, it says why in one sentence
+- Drawer: Buttons under the lines: Add a line, Recipes, and ••• for a rule for the whole group, hiding it in a form, and Copy report
+- Start block: a Show Tour button
 
 ## Changed
-- Drawer: A flash line says "once" or "again and again"
-- Drawer: A fill's color word offers "shifts with the amount" beside the accent and a picked color
-- Looks: Fills show as a thin bar under the icon. Tint fills you made become thin bars
-- Drawer: "While it's active" is offered only where Daylight UI can tell the buff is up
+- Drawer: Moments and actions have shorter, plainer names, such as "When not ready" and "When it can't be used"
+- Drawer: Every condition shows in its group. The More Condition Choices setting is gone
+- Drawer: Group words, forms, recipes and what a fill shows open the same panel
+- Start block: its choices are buttons like the drawer's
+- Tour: rewritten for the new editor. The demo spell lands where Daylight UI's card for it stays off the drawer
 
 ## Fixed
-- "While it's active" now lights on a spell shown as "Cooldown and buff", such as Water Shield and Lightning Shield
+- Every word of a sentence and its row sits on one baseline at one size

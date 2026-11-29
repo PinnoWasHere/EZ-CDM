@@ -1931,6 +1931,14 @@ Grammar.WORDING = {
     },
     -- What's New, newest first, from CHANGELOG.md.
     news = {
+        { version = "2.0.0", lines = {
+            "A new editor: each line reads as one calm sentence.",
+            "Click a word: a panel opens under it, grouped, with a search box.",
+            "How a line looks sits on a quiet row under it. \"+ and\" adds more.",
+            "Add a line, Recipes and ••• sit under the lines.",
+            "Every condition shows in its group. More Condition Choices is gone.",
+            "Show Tour in the start block walks you through it.",
+        } },
         { version = "1.3.0", lines = {
             "A flash can go again and again, every 1.2 seconds while its line is true.",
             "A fill's color can shift with the amount: green with much left, red with little.",
