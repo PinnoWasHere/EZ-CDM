@@ -1931,6 +1931,9 @@ Grammar.WORDING = {
     },
     -- What's New, newest first, from CHANGELOG.md.
     news = {
+        { version = "2.0.1", lines = {
+            "Sound menus play a sound as you hover it again.",
+        } },
         { version = "2.0.0", lines = {
             "A new editor: each line reads as one calm sentence.",
             "Click a word: a panel opens under it, grouped, with a search box.",
