@@ -1932,6 +1932,11 @@ Grammar.WORDING = {
     },
     -- What's New, newest first, from CHANGELOG.md.
     news = {
+        { version = "2.0.2", lines = {
+            "Water Shield and other buffs of yours glow \"while not active\" again as they drop.",
+            "Color reads \"accent\" in your accent, or a pick's hex code in its color.",
+            "The color picker opens in front of the drawer.",
+        } },
         { version = "2.0.1", lines = {
             "Sound menus play a sound as you hover it again.",
         } },
