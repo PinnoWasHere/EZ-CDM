@@ -230,13 +230,15 @@ T.test("draft glow pick: back to the accent over Solid writes Accent", function(
     noErrors()
 end)
 
-T.test("draft glow pick: a card's Gradient stays under a plain glow line, and a color replaces it", function()
+local PAIR = { lo = { 1, 0, 0 }, hi = { 0, 0, 1 } }
+
+T.test("draft glow pick: a card's Gradient reads as the line's gradient, and a color replaces it", function()
     local _, _, Draft, AB, k, set = layoutWorld()
     AB.CdmData.SetSpellValue(set, k.clap, "readyGlowColor", nil)
     AB.CdmData.SetSpellValue(set, k.clap, "readyGlowMode", "gradient")
-    AB.CdmData.SetSpellValue(set, k.clap, "readyGlowGradient", { lo = { 1, 0, 0 }, hi = { 0, 0, 1 } })
+    AB.CdmData.SetSpellValue(set, k.clap, "readyGlowGradient", PAIR)
     local rules = Draft.Rules(k.clap)
-    T.deq(rules.lines[1], L("ready", "glow"), "a gradient reads as a plain glow")
+    T.deq(rules.lines[1], L("ready", "glow", PAIR), "the card's two colors")
     local before = db()
     T.eq(#select(2, Draft.Write(k.clap, rules)).changed, 0, "writing it back keeps the gradient")
     T.eq(db(), before)
@@ -244,6 +246,32 @@ T.test("draft glow pick: a card's Gradient stays under a plain glow line, and a 
     T.eq(ok, true, tostring(report))
     T.eq(pieceOf(k.clap).readyGlowMode, "solid")
     T.deq(paints(k.clap, "readyGlow"), BLUE)
+    noErrors()
+end)
+
+T.test("draft glow pick: a gradient line writes the pair and Gradient over a solid color", function()
+    local _, _, Draft, _, k = layoutWorld()
+    local ok, report = Draft.Write(k.clap, { lines = { L("ready", "glow", PAIR), L("cooldown", "fade") }, style = "comet" })
+    T.eq(ok, true, tostring(report))
+    T.eq(landed(report), "set:readyGlowMode,set:readyGlowGradient")
+    T.deq(paints(k.clap, "readyGlow"), PAIR, "Daylight UI paints the two colors")
+    T.deq(pieceOf(k.clap).readyGlowColor, GOLD, "the solid color waits under the gradient, as on the card")
+    T.deq(Draft.Rules(k.clap).lines[1], L("ready", "glow", PAIR))
+    T.eq(#select(2, Draft.Write(k.clap, Draft.Rules(k.clap))).changed, 0, "a second write writes nothing")
+    ok, report = Draft.Write(k.clap, { lines = { L("ready", "glow"), L("cooldown", "fade") }, style = "comet" })
+    T.eq(ok, true, tostring(report))
+    T.isnil(paints(k.clap, "readyGlow"), "back to the accent")
+    noErrors()
+end)
+
+T.test("draft glow pick: Grammar options name a gradient, lettered by Bridge.PairText", function()
+    local _, ns = layoutWorld()
+    local opts = ns.Grammar.Options({ moment = "ready", action = "glow", value = PAIR })
+    local color
+    for _, o in ipairs(opts) do if o.key == "color" then color = o end end
+    T.eq(color.value, "Gradient")
+    T.deq(color.pair, PAIR)
+    T.eq(ns.Bridge.PairText(PAIR, "ab"), "|cffff0000a|r|cff0000ffb|r", "first letter lo, last hi")
     noErrors()
 end)
 

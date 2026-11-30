@@ -57,9 +57,10 @@ local function isRGB(c)
     return type(c) == "table" and type(c[1]) == "number" and type(c[2]) == "number" and type(c[3]) == "number"
 end
 
--- The rule's value as saved: true for the accent, or a copy of the color.
+-- The rule's value as saved: true for the accent, or a copy of the color or pair.
 local function clean(v)
     if isRGB(v) then return { v[1], v[2], v[3] } end
+    if Bridge.IsPair(v) then return Bridge.CopyPair(v) end
     if v == true then return true end
     return nil
 end
@@ -100,6 +101,7 @@ end
 
 local function sameColor(a, b)
     if a == true or b == true then return a == b end
+    if Bridge.IsPair(a) or Bridge.IsPair(b) then return Bridge.SamePair(a, b) end
     return isRGB(a) and isRGB(b) and a[1] == b[1] and a[2] == b[2] and a[3] == b[3]
 end
 
@@ -118,6 +120,7 @@ function Effects.Merge(key, fields, g)
     if v == nil then return fields end
     fields.upGlow = true
     fields.upGlowColor = isRGB(v) and { v[1], v[2], v[3] } or nil
+    if Bridge.IsPair(v) then fields.upGlowGradient = Bridge.CopyPair(v) end
     return fields
 end
 
@@ -128,8 +131,10 @@ end
 function Effects.Split(key, fields)
     if not Effects.Drawn(key) then return nil end
     local v
-    if fields.upGlow == true then v = isRGB(fields.upGlowColor) and clean(fields.upGlowColor) or true end
-    fields.upGlow, fields.upGlowColor = nil, nil
+    if fields.upGlow == true then
+        v = clean(fields.upGlowGradient) or (isRGB(fields.upGlowColor) and clean(fields.upGlowColor)) or true
+    end
+    fields.upGlow, fields.upGlowColor, fields.upGlowGradient = nil, nil, nil
     return v
 end
 
@@ -154,8 +159,13 @@ end
 
 -- The rule's color, or the accent as Daylight UI paints its ring (paintGlow,
 -- CdmEffects.lua:287-304).
+-- A pair runs left to right, as Daylight UI paints a pair on its ring's middle.
 local function paint(tex, color)
-    if color then
+    if Bridge.IsPair(color) and tex.SetGradient and CreateColor then
+        local lo, hi = color.lo, color.hi
+        tex:SetVertexColor(1, 1, 1, 1)
+        tex:SetGradient("HORIZONTAL", CreateColor(lo[1], lo[2], lo[3], 1), CreateColor(hi[1], hi[2], hi[3], 1))
+    elseif isRGB(color) then
         tex:SetVertexColor(color[1], color[2], color[3], 1)
     else
         Bridge.PaintAccent(tex)
@@ -190,7 +200,7 @@ local function buildRing(btn, size, color)
     return { frame = frame, tex = tex, anim = anim }
 end
 
-local function colorOf(v) return isRGB(v) and v or nil end
+local function colorOf(v) return (isRGB(v) or Bridge.IsPair(v)) and v or nil end
 
 -- Inside initializeFrame (Bridge.HookAuraButtons). It only makes and sets things,
 -- and tests nothing the button or its children report. A button made under
@@ -280,12 +290,14 @@ local function daylightGlow(g, p, key, v)
         return Bridge.SetSpellValue(g, key, "upGlow", false)
     end
     local ok = p.upGlow == true or Bridge.SetSpellValue(g, key, "upGlow", true)
-    if ok and isRGB(v) and not sameColor(p.upGlowColor, v) then
+    if ok and Bridge.IsPair(v) and not Bridge.SamePair(p.upGlowGradient, v) then
+        ok = Bridge.SetSpellValue(g, key, "upGlowGradient", Bridge.CopyPair(v))
+    elseif ok and isRGB(v) and not sameColor(p.upGlowColor, v) then
         ok = Bridge.SetSpellValue(g, key, "upGlowColor", { v[1], v[2], v[3] })
-    elseif ok and not isRGB(v) and p.upGlowColor ~= nil and Bridge.GlowResets() then
+    elseif ok and v == true and p.upGlowColor ~= nil and Bridge.GlowResets() then
         ok = Bridge.SetSpellValue(g, key, "upGlowColor", nil)
     end
-    local mode = ok and Bridge.GlowModeFor(p, "upGlow", isRGB(v) and v or nil)
+    local mode = ok and Bridge.GlowModeFor(p, "upGlow", (isRGB(v) or Bridge.IsPair(v)) and v or nil)
     if mode then ok = Bridge.SetSpellValue(g, key, "upGlowMode", mode) end
     return ok
 end

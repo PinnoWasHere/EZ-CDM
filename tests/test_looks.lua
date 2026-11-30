@@ -617,6 +617,27 @@ T.test("looks glow: an EZ-CDM glow line runs API.GlowAround in its own style and
     noErrors()
 end)
 
+T.test("looks glow: a gradient glow line lights Daylight UI's strip from its first color to its second", function()
+    local PAIR = { lo = { 1, 0, 0 }, hi = { 0, 0, 1 } }
+    local DUI, ns, _, key = world({ { moment = "unusable", action = "glow", value = PAIR, style = "comet" } })
+    local asked = {}
+    local W = DUI.Widgets
+    local keep = W.GlowAround
+    W.GlowAround = function(host, on, opts)
+        if on then asked[#asked + 1] = opts end
+        return keep(host, on, opts)
+    end
+    block()
+    W.GlowAround = keep
+    T.deq(ns.Conditions.Rule(key).notUsable.glow, { value = PAIR, style = "comet" }, "the pair saved per line")
+    local o = asked[#asked]
+    T.truthy(o, "Daylight UI's strip lit")
+    T.eq(o.style, "comet")
+    T.deq(o.lo, PAIR.lo, "from the first color")
+    T.deq(o.hi, PAIR.hi, "to the second")
+    noErrors()
+end)
+
 -- ---------------------------------------------------------------------
 -- Flash again and again (1.3.0, docs/tasks/r130-looks.md)
 -- ---------------------------------------------------------------------

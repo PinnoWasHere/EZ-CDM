@@ -162,7 +162,8 @@ function Ready.Drawn(key, r)
                 local c = Bridge.GlowColor(p, "readyGlow")
                 local styles = ns.Effects.Styles(key)
                 local k = { ready = true, daylight = true,
-                            value = type(c) == "table" and { c[1], c[2], c[3] } or nil,
+                            value = Bridge.IsPair(c) and Bridge.CopyPair(c)
+                                or (type(c) == "table" and { c[1], c[2], c[3] }) or nil,
                             style = styles and styles.ready or nil }
                 quiet(k)
                 r[kept] = r[kept] or {}

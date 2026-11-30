@@ -50,7 +50,7 @@ Drawer.HEADINGS = WORDING.headings
 -- A color's menu: the accent, Daylight UI's own color (the numbers'), a pick, or
 -- one that changes as it runs out (a fill's).
 Drawer.COLOR_WORDS = { accent = WORDING.optionColors.accent, default = WORDING.daylightColor,
-    pick = WORDING.pickColor, shift = WORDING.optionColors.shift }
+    pick = WORDING.pickColor, shift = WORDING.optionColors.shift, gradient = WORDING.optionColors.gradient }
 -- The choice that takes a clause out, under the panel's columns.
 Drawer.DROP = "\1drop"
 -- The words whose choices open in the panel, and what Grammar calls them there.
@@ -1421,6 +1421,8 @@ local function optionWord(o, x, kind, rules, row)
     -- A Color value in its own color: "accent" in the accent, a pick's hex in the pick.
     if key == "color" then
         piece.color = o.rgb or (o.value == WORDING.optionColors.accent and "accent") or nil
+        -- A gradient's word lettered from its first color to its second, on white.
+        if o.pair then piece.text, piece.color = Bridge.PairText(o.pair, o.value), { 1, 1, 1 } end
     end
     local function menu(keys, values, now, onPick, onHover)
         piece.onClick = function() openMenu(id, keys, values, now, onPick, onHover) end
@@ -1541,6 +1543,33 @@ local function optionWord(o, x, kind, rules, row)
         return menu({ "default", "pick" }, Drawer.COLOR_WORDS, line.value == nil and "default" or nil, function(k)
             if k == "default" then return value(nil) end
             local start = line.value or daylight or { API.Accent() }
+            Bridge.PickColor({ start[1], start[2], start[3] }, function(c) value({ c[1], c[2], c[3] }) end)
+        end)
+    elseif key == "color" and a == "glow" and Bridge.GlowPairs() then
+        -- A glow's color: the accent, one pick, or a gradient between two picks. A
+        -- gradient's two ends show in the menu in their own colors.
+        local pair = Bridge.IsPair(line.value) and line.value or nil
+        piece.onClear = line.value ~= nil and function() value(nil) end or nil
+        local keys, words = { "accent", "pick", "gradient" }, {}
+        for k, w in pairs(Drawer.COLOR_WORDS) do words[k] = w end
+        if pair then
+            keys[#keys + 1], keys[#keys + 2] = "lo", "hi"
+            words.lo = Bridge.PairText({ lo = pair.lo, hi = pair.lo }, WORDING.gradientFrom)
+            words.hi = Bridge.PairText({ lo = pair.hi, hi = pair.hi }, WORDING.gradientTo)
+        end
+        local now = (line.value == nil and "accent") or (pair and "gradient") or nil
+        return menu(keys, words, now, function(k)
+            if k == "accent" then return value(nil) end
+            if k == "gradient" then return value(pair and Bridge.CopyPair(pair) or Bridge.StartPair()) end
+            if k == "lo" or k == "hi" then
+                local start = pair[k]
+                return Bridge.PickColor({ start[1], start[2], start[3] }, function(c)
+                    local v = Bridge.CopyPair(pair)
+                    v[k] = { c[1], c[2], c[3] }
+                    value(v)
+                end)
+            end
+            local start = (not pair and line.value) or { API.Accent() }
             Bridge.PickColor({ start[1], start[2], start[3] }, function(c) value({ c[1], c[2], c[3] }) end)
         end)
     elseif key == "color" then

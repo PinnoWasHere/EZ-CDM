@@ -523,6 +523,8 @@ function Conditions.Spec(ck, action, spec)
         local v = spec.value
         if type(v) == "table" and type(v[1]) == "number" and type(v[2]) == "number" and type(v[3]) == "number" then
             out.value = { v[1], v[2], v[3] }
+        elseif Bridge.IsPair(v) then
+            out.value = Bridge.CopyPair(v)
         end
         if type(spec.style) == "string" then out.style = spec.style end
     else

@@ -290,6 +290,9 @@ if type(API) == "table" then
     --           light at Bridge.CircleLight)
     --   paced   Breathing, on Bridge.PacedGlow at Daylight UI's breath (Bridge.Breath),
     --           with Daylight UI's aura halo behind the piece breathing with the strip
+    -- A gradient (a pair) rings through Bridge.RingGlow on the holder, and its lights run
+    -- on Bridge.PacedGlow at Daylight UI's own pace. Workaround: API.Glow and
+    -- API.GlowAround take one color (docs/reference/dui-prs/glow-pair.md).
     -- It decorates the whole piece, so it shows on either face. Alpha only, so a client
     -- part may drive it. Another line's off leaves a lit glow alone. A light glow put
     -- out goes a frame later, so a line that lights the same target in the same pass
@@ -299,7 +302,7 @@ if type(API) == "table" then
     local going = setmetatable({}, { __mode = "k" })
 
     local function lightsOff(target, how)
-        if how == "paced" then Bridge.PacedGlow(target, false) else API.GlowAround(target, false) end
+        if how == "paced" or how == "pair" then Bridge.PacedGlow(target, false) else API.GlowAround(target, false) end
     end
 
     local function goneNow(target)
@@ -312,7 +315,7 @@ if type(API) == "table" then
         local was = glowing[target]
         if not was then return end
         glowing[target] = nil
-        if was.how == "lights" or was.how == "paced" then
+        if was.how == "lights" or was.how == "paced" or was.how == "pair" then
             if now then return lightsOff(target, was.how) end
             going[target] = going[target] or {}
             going[target][was.how] = true
@@ -325,6 +328,8 @@ if type(API) == "table" then
             end)
         elseif was.how == "api" then
             API.Glow(was.frame, false)
+        elseif was.how == "apiPair" then
+            Bridge.RingGlow(API.Attach(was.frame), false)
         else
             Bridge.RingGlow(target, false)
         end
@@ -345,28 +350,37 @@ if type(API) == "table" then
                 if was and was.line ~= nil and opts.line ~= nil and was.line ~= opts.line then return end
                 return glowOff(target)
             end
-            local c = type(opts.value) == "table" and opts.value or nil
+            local pair = Bridge.IsPair(opts.value) and opts.value or nil
+            local c = not pair and type(opts.value) == "table" and opts.value or nil
             local frame = Conditions.FrameOf(opts.key)
             local ring = Bridge.IsRing(opts.style)
             local how = ring and (frame and API.Attach(frame) == target and "api" or "layer")
                 or (opts.style == "breathe" and not opts.ready and "paced" or "lights")
+            if pair and how == "api" then how = "apiPair" elseif pair and how == "lights" then how = "pair" end
             local was = glowing[target]
             if was and was.how ~= how then glowOff(target) end
             if going[target] then going[target][how] = nil end
             if how == "api" then
                 API.Glow(frame, true, c and c[1], c and c[2], c and c[3])
+            elseif how == "apiPair" then
+                Bridge.RingGlow(API.Attach(frame), true, Bridge.CopyPair(pair))
             elseif how == "layer" then
-                Bridge.RingGlow(target, true, c and { c[1], c[2], c[3] } or nil)
+                Bridge.RingGlow(target, true, pair and Bridge.CopyPair(pair) or (c and { c[1], c[2], c[3] }) or nil)
             else
                 local w, h
                 if frame then w, h = frame:GetWidth(), frame:GetHeight() end
                 local size, thick = Bridge.GlowShape(target, w, h, opts.style)
-                local o = { style = opts.style, r = c and c[1], g = c and c[2], b = c and c[3], size = size, thick = thick }
+                local o = { style = opts.style, r = c and c[1], g = c and c[2], b = c and c[3], size = size, thick = thick,
+                    pair = pair }
                 if how == "paced" then
                     local hr, hg, hb
-                    if c then hr, hg, hb = c[1], c[2], c[3] else hr, hg, hb = API.Accent() end
+                    local mid = pair and Bridge.PairMid(pair)
+                    if mid then hr, hg, hb = mid[1], mid[2], mid[3]
+                    elseif c then hr, hg, hb = c[1], c[2], c[3] else hr, hg, hb = API.Accent() end
                     o.halo = { piece = frame, hr, hg, hb }
                     Bridge.PacedGlow(target, true, o, Bridge.Breath())
+                elseif how == "pair" then
+                    Bridge.PacedGlow(target, true, o)
                 else API.GlowAround(target, true, o) end
             end
             glowing[target] = { how = how, frame = frame, line = opts.line }

@@ -701,6 +701,21 @@ T.test("effects face: a rule handed back sets the card's color pick to match (Da
     noErrors()
 end)
 
+T.test("effects face: a gradient rule handed back writes Daylight UI's pair and Gradient", function()
+    local PAIR = { lo = { 1, 0, 0 }, hi = { 0, 0, 1 } }
+    local _, ns, AB = weaponWorld()
+    local profile = ns.Bridge.SavedProfile(1)
+    EZCDMDB.upGlow = { [profile] = { mainhand = PAIR } }
+    T.deq(ns.Effects.Get("mainhand"), PAIR, "the rule keeps its pair")
+    ns.Effects.MoveBack()
+    local p = pieceOf(AB, "mainhand")
+    T.eq(p.upGlow, true)
+    T.eq(p.upGlowMode, "gradient")
+    T.deq(AB.CdmEffects.GlowPaint(p, "upGlowColor"), PAIR, "Daylight UI paints the pair")
+    T.deq(ns.Draft.Rules("mainhand").lines, { L("up", "glow", PAIR) }, "the same line")
+    noErrors()
+end)
+
 T.test("effects face: a rule an earlier build saved on a face piece goes back to Daylight UI at load", function()
     local _, ns, AB = weaponWorld()
     local profile = ns.Bridge.SavedProfile(1)

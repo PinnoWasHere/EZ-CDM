@@ -52,10 +52,10 @@ end
 
 -- Each color field and the glow it colors, from the grammar's map, and the color
 -- fields a line sets whole (the sweep's).
-local GLOW_OF, PAINT = {}, {}
+local GLOW_OF, GRADIENT_OF, PAINT = {}, {}, {}
 for _, row in pairs(Grammar.MAP) do
     for _, e in pairs(row) do
-        if e.color then GLOW_OF[e.color] = e.field end
+        if e.color then GLOW_OF[e.color], GRADIENT_OF[e.field .. "Gradient"] = e.field, e.field end
         if e.paint then PAINT[e.paint] = true end
     end
 end
@@ -342,9 +342,10 @@ local function planFor(key, rules, g)
         if glow then
             -- A lit glow's color goes back to the accent as nil. Before API 1.15
             -- Daylight UI's setter refuses nil, so the color stays and a note says so.
-            -- An unlit color stays, as the card leaves it.
+            -- An unlit color stays, as the card leaves it, and so does one under a gradient.
+            local pair = fields[glow .. "Gradient"]
             if new == nil then
-                if old ~= nil and fields[glow] == true then
+                if old ~= nil and fields[glow] == true and not Bridge.IsPair(pair) then
                     if Bridge.GlowResets() then
                         op(3, "clear", f, old, nil, function() return Bridge.SetSpellValue(g, key, f, nil) end)
                     else
@@ -356,9 +357,16 @@ local function planFor(key, rules, g)
             end
             -- Daylight UI paints a lit glow's color only under the matching pick.
             local mf = glow .. "Mode"
-            local mode = fields[glow] == true and Bridge.GlowModeFor(live, glow, isRGB(new) and new or nil)
+            local want = Bridge.IsPair(pair) and pair or (isRGB(new) and new or nil)
+            local mode = fields[glow] == true and Bridge.GlowModeFor(live, glow, want)
             if mode then
                 op(3, "set", mf, live[mf], mode, function() return Bridge.SetSpellValue(g, key, mf, mode) end)
+            end
+        elseif GRADIENT_OF[f] then
+            -- A gradient is written only when a line names one; otherwise it stays, as
+            -- the card leaves it.
+            if Bridge.IsPair(new) and not same(old, new) then
+                op(3, "set", f, old, new, function() return Bridge.SetSpellValue(g, key, f, new) end)
             end
         elseif PAINT[f] and new == nil then
             -- The same for the sweep's color, lit whenever the buff is up.

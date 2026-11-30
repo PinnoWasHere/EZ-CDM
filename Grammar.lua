@@ -204,6 +204,7 @@ Grammar.FIELDS = {
     "onReady", "onCd", "onUnusable", "onShort", "cdAlpha", "desat",
     "readyGlow", "readyGlowColor", "usableGlow", "usableGlowColor", "upGlow", "upGlowColor",
     "missingGlow", "missingGlowColor", "clipGlow", "clipGlowColor",
+    "readyGlowGradient", "usableGlowGradient", "upGlowGradient", "missingGlowGradient", "clipGlowGradient",
     "readySound", "usableSound", "buffSound", "buffEndSound",
     "hideActive", "missing", "hideMissing",
     "noDurationSwipe", "activeColor", "inactiveFlash", "noSwipe", "noGcd", "glowStyle",
@@ -242,6 +243,13 @@ local function copyColor(c)
 end
 
 local function sameRGB(a, b) return a[1] == b[1] and a[2] == b[2] and a[3] == b[3] end
+
+-- A glow's value: a color, or two colors where Daylight UI's glows take them.
+local function isGlowValue(v) return isRGB(v) or (Bridge.IsPair(v) and Bridge.GlowPairs()) end
+local function copyGlowValue(v)
+    if Bridge.IsPair(v) then return Bridge.CopyPair(v) end
+    return copyRGB(v)
+end
 
 -- A glow style the card's Style row offers.
 local function styleKnown(key)
@@ -1430,7 +1438,7 @@ function Grammar.Compile(rules, kind)
             problem({ line = i, code = "kind" })
         elseif entry.all then
             always = entry
-        elseif (entry.color or entry.glow) and line.value ~= nil and not isRGB(line.value) then
+        elseif (entry.color or entry.glow) and line.value ~= nil and not isGlowValue(line.value) then
             problem({ line = i, code = "value" })
         elseif entry.paint and line.value ~= nil and not isColor(line.value) then
             problem({ line = i, code = "value" })
@@ -1473,7 +1481,9 @@ function Grammar.Compile(rules, kind)
                 set(i, entry.field, entry.sound and line.value or entry.value)
             end
             if entry.color then
-                fields[entry.color] = line.value and copyRGB(line.value) or nil
+                local pair = Bridge.IsPair(line.value)
+                fields[entry.color] = isRGB(line.value) and copyRGB(line.value) or nil
+                fields[entry.field .. "Gradient"] = pair and Bridge.CopyPair(line.value) or nil
             end
             if entry.alpha and line.value ~= nil then set(i, "cdAlpha", line.value) end
             if entry.lead and line.at ~= nil then set(i, "ezLead", line.at) end
@@ -1492,7 +1502,7 @@ function Grammar.Compile(rules, kind)
     for _, h in ipairs(HIDDEN_BY) do
         if setBy[h.glow] and fields[h.glow] ~= false and fields[h.hide] == true then
             problem({ line = setBy[h.glow], code = "hidden" })
-            fields[h.glow], fields[h.glow .. "Color"] = nil, nil
+            fields[h.glow], fields[h.glow .. "Color"], fields[h.glow .. "Gradient"] = nil, nil, nil
         end
     end
     if fields.inactiveFlash == true and fields.missing ~= true then
@@ -1612,7 +1622,7 @@ function Grammar.Decompile(fields, kind)
                 elseif v ~= nil and v == entry.value and v ~= spellDefault(entry.field) then
                     line = { moment = m, action = a }
                     local c = entry.color and Bridge.GlowColor(fields, entry.field)
-                    if isRGB(c) then line.value = copyRGB(c) end
+                    if isRGB(c) or Bridge.IsPair(c) then line.value = copyGlowValue(c) end
                     if entry.alpha and not alphaTaken and fields.cdAlpha ~= nil
                         and fields.cdAlpha ~= spellDefault("cdAlpha") then
                         line.value, alphaTaken = fields.cdAlpha, true
@@ -1855,10 +1865,13 @@ Grammar.WORDING = {
         lead = "Alert", icon = "Icon",
     },
     -- A picked color reads as its hex code (Grammar.Hex), in that color.
-    optionColors = { accent = "accent", shift = "changes as it runs out" },
+    optionColors = { accent = "accent", shift = "changes as it runs out", gradient = "Gradient" },
     -- Between two Options picks, and a color's choice that opens Daylight UI's picker.
     optionsGap = " · ",
     pickColor = "pick…",
+    -- A gradient's two ends in a glow's color menu, each opening Daylight UI's picker.
+    gradientFrom = "first color…",
+    gradientTo = "second color…",
     -- A glow line with no style of its own uses the spell's.
     pieceStyle = "the spell's style",
     -- The almost-ready numbers: their seconds, and Daylight UI's own color on its chip.
@@ -2445,8 +2458,9 @@ end
 
 -- One Options pick: its key (the drawer's word id), label, value words, the
 -- action it belongs to (nil for the moment's), and a picked color's rgb.
-local function option(out, key, value, action, rgb)
-    out[#out + 1] = { key = key, label = WORDING.options[key], value = value, action = action, rgb = rgb }
+local function option(out, key, value, action, rgb, pair)
+    out[#out + 1] = { key = key, label = WORDING.options[key], value = value, action = action, rgb = rgb,
+        pair = pair }
 end
 
 -- A picked color as its hex code: { 0.55, 0, 0.01 } reads "#8D0002".
@@ -2456,7 +2470,9 @@ function Grammar.Hex(c)
 end
 
 local function colorOption(out, color, action, shift)
-    if color == nil then
+    if Bridge.IsPair(color) then
+        option(out, "color", WORDING.optionColors.gradient, action, nil, Bridge.CopyPair(color))
+    elseif color == nil then
         option(out, "color", WORDING.optionColors.accent, action)
     elseif shift then
         option(out, "color", WORDING.optionColors.shift, action)
@@ -2482,7 +2498,7 @@ local function actionOptions(out, line, kind)
         if not Grammar.RingOnly(kind, line.moment) then
             option(out, "style", line.style ~= nil and styleName(line.style) or WORDING.pieceStyle, a)
         end
-        colorOption(out, isRGB(line.value) and line.value or nil, a)
+        colorOption(out, (isRGB(line.value) or Bridge.IsPair(line.value)) and line.value or nil, a)
     elseif valued == "fill" then
         local L = ns.Looks
         local _, _, dir, color = Grammar.FillPicks(line.value, kind, line)

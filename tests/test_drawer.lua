@@ -881,7 +881,7 @@ T.test("drawer strip: lists exactly what Grammar.Words allows, the current one l
     wordOf(Drawer, 1, "action"):Click()
     T.eq(keysText(strip(Drawer).keys), keysText(panelOrder(G, "action", actions.ready)), "the actions that fit when ready")
     wordOf(Drawer, 1, "color"):Click()
-    T.eq(keysText(strip(Drawer).keys), "accent pick", "a glow's color, in Daylight UI's menu")
+    T.eq(keysText(strip(Drawer).keys), "accent pick gradient", "a glow's color, in Daylight UI's menu")
     T.isnil(Drawer.Slot(), "the menu closed the panel")
     menuAway(Drawer)
     wordOf(Drawer, 2, "action"):Click()
@@ -2640,5 +2640,43 @@ T.test("drawer options: Color reads accent in the accent, a pick as its hex code
     local sr, sg, sb = style.text:GetTextColor()
     local text = DUI.API.Colors().TEXT
     T.deq({ sr, sg, sb }, { text[1], text[2], text[3] })
+    noErrors()
+end)
+
+T.test("drawer options: a glow's Gradient starts from the accent, reads lettered, and each end takes a pick", function()
+    local DUI, ns, Drawer, AB, k, _, Ed = editorWorld()
+    local B = ns.Bridge
+    Ed.Select(k.clap)
+    T.truthy(ns.Draft.Write(k.clap, { lines = { { moment = "ready", action = "glow" } } }))
+    Drawer.Refresh()
+    wordOf(Drawer, 1, "color"):Click()
+    pick(Drawer, "gradient")
+    local start = B.StartPair()
+    local p = AB.CdmData.Get(1).pieces[k.clap]
+    T.eq(p.readyGlowMode, "gradient")
+    T.deq(p.readyGlowGradient, start, "the accent's two ends")
+    local word = wordOf(Drawer, 1, "color")
+    T.eq((stub.Text(word.text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")), "Gradient")
+    T.eq(stub.Text(word.text), B.PairText(start, "Gradient"), "lettered from the first color to the second")
+    local r, g, b = word.text:GetTextColor()
+    T.deq({ r, g, b }, { 1, 1, 1 }, "on a white font, as Daylight UI letters a name")
+    local keepPicker = rawget(_G, "ColorPickerFrame")
+    local info
+    _G.ColorPickerFrame = { SetupColorPickerAndShow = function(_, t) info = t end,
+        GetColorRGB = function() return 1, 0, 0 end, HookScript = function() end }
+    local ok, err = pcall(function()
+        wordOf(Drawer, 1, "color"):Click()
+        T.eq(keysText(strip(Drawer).keys), "accent pick gradient lo hi", "the two ends under a gradient")
+        pick(Drawer, "hi")
+        T.truthy(info, "Daylight UI's color picker opened")
+        info.swatchFunc()
+        local now = AB.CdmData.Get(1).pieces[k.clap].readyGlowGradient
+        T.deq(now.hi, { 1, 0, 0 }, "the second color picked")
+        T.deq(now.lo, start.lo, "the first one kept")
+        T.deq(AB.CdmEffects.GlowPaint(AB.CdmData.Get(1).pieces[k.clap], "readyGlowColor"), now,
+            "Daylight UI paints the pair")
+    end)
+    _G.ColorPickerFrame = keepPicker
+    T.truthy(ok, tostring(err))
     noErrors()
 end)

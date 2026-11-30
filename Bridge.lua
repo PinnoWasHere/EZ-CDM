@@ -41,6 +41,7 @@ Bridge.NEEDS = {
     "ActionBars.CdmCard.Fallback",
     "ActionBars.CdmCard.ROWS",
     "ActionBars.CdmEffects.GlowMode",
+    "DaylightUI.Style.AccentPair",
     -- Writes
     "ActionBars.CdmData.Ensure",
     "ActionBars.CdmData.SetSpellValue",
@@ -462,24 +463,79 @@ function Bridge.Option(piece, field) return call("ActionBars.CdmEffects.Get", pi
 -- painted any saved color.
 function Bridge.GlowMode(piece, glow) return call("ActionBars.CdmEffects.GlowMode", piece, glow) end
 
--- The color a glow paints, {r,g,b}, or nil for the accent or a gradient.
+local function isRGB(c)
+    return type(c) == "table" and type(c[1]) == "number" and type(c[2]) == "number" and type(c[3]) == "number"
+end
+
+-- A glow's two colors, { lo = {r,g,b}, hi = {r,g,b} }.
+function Bridge.IsPair(v) return type(v) == "table" and isRGB(v.lo) and isRGB(v.hi) end
+function Bridge.CopyPair(v)
+    return { lo = { v.lo[1], v.lo[2], v.lo[3] }, hi = { v.hi[1], v.hi[2], v.hi[3] } }
+end
+function Bridge.SamePair(a, b)
+    local function same(x, y) return x[1] == y[1] and x[2] == y[2] and x[3] == y[3] end
+    return Bridge.IsPair(a) and Bridge.IsPair(b) and same(a.lo, b.lo) and same(a.hi, b.hi)
+end
+
+-- Whether Daylight UI glows take two colors (2.5.2's color pick).
+function Bridge.GlowPairs() return type(Bridge.Resolve("ActionBars.CdmEffects.GlowMode")) == "function" end
+
+-- What a glow paints: {r,g,b}, a pair, or nil for the accent.
 function Bridge.GlowColor(piece, glow)
+    local mode = Bridge.GlowMode(piece, glow)
+    if mode == "gradient" then
+        local pair = Bridge.Option(piece, glow .. "Gradient")
+        return Bridge.IsPair(pair) and Bridge.CopyPair(pair) or nil
+    end
     local c = Bridge.Option(piece, glow .. "Color")
     if type(c) ~= "table" then return nil end
-    local mode = Bridge.GlowMode(piece, glow)
     if mode ~= nil and mode ~= "solid" then return nil end
     return c
 end
 
+-- A pair's middle, {r,g,b}: a halo's one color.
+function Bridge.PairMid(v)
+    local a, b = v.lo, v.hi
+    return { (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, (a[3] + b[3]) / 2 }
+end
+
+-- The accent's two ends as a pair, else its one color twice: where a new
+-- gradient starts (CdmCard.Fallback starts a card's the same way).
+function Bridge.StartPair()
+    local accentPair = Bridge.Resolve("DaylightUI.Style.AccentPair")
+    local lo, hi
+    if type(accentPair) == "function" then lo, hi = accentPair() end
+    if isRGB(lo) and isRGB(hi) then return Bridge.CopyPair({ lo = lo, hi = hi }) end
+    local r, g, b = DaylightUI.API.Accent()
+    return { lo = { r, g, b }, hi = { r, g, b } }
+end
+
+-- Text lettered from lo to hi, by Daylight UI's Gradients.Text method (Gradients.lua:316),
+-- on a picked pair. Draw it with a white font color.
+function Bridge.PairText(v, text)
+    if not Bridge.IsPair(v) or type(text) ~= "string" or text == "" then return text end
+    local lo, hi, chars, out = v.lo, v.hi, {}, {}
+    for ch in text:gmatch("[%z\1-\127\194-\244][\128-\191]*") do chars[#chars + 1] = ch end
+    local n = #chars
+    local function byte(x) return math.floor(math.max(0, math.min(1, x)) * 255 + 0.5) end
+    for i, ch in ipairs(chars) do
+        local t = n > 1 and (i - 1) / (n - 1) or 0.5
+        out[i] = string.format("|cff%02x%02x%02x%s|r", byte(lo[1] + (hi[1] - lo[1]) * t),
+            byte(lo[2] + (hi[2] - lo[2]) * t), byte(lo[3] + (hi[3] - lo[3]) * t), ch)
+    end
+    return table.concat(out)
+end
+
 -- The pick a glow needs so Daylight UI paints it as EZ-CDM asks, or nil when it
--- already does or has no pick. A color needs "solid". No color needs "accent",
--- except that a gradient picked on the card is kept, since a line can't name one.
--- An unset pick follows the color already, so it stays unset.
+-- already does. A pair needs "gradient", a color "solid", none "accent". An unset
+-- pick follows a saved color already, so a color or none leaves it unset.
 function Bridge.GlowModeFor(piece, glow, color)
-    if type(piece) ~= "table" or piece[glow .. "Mode"] == nil then return nil end
+    if type(piece) ~= "table" then return nil end
     local cur = Bridge.GlowMode(piece, glow)
     if cur == nil then return nil end
-    local want = color ~= nil and "solid" or (cur == "gradient" and "gradient" or "accent")
+    if Bridge.IsPair(color) then return cur ~= "gradient" and "gradient" or nil end
+    if piece[glow .. "Mode"] == nil then return nil end
+    local want = color ~= nil and "solid" or "accent"
     if cur == want then return nil end
     return want
 end
@@ -1460,11 +1516,15 @@ function Bridge.PacedGlow(frame, on, opts, lap)
         paced[frame] = host
     end
     local num = function(x) return type(x) == "number" and x or nil end
-    local c
-    if num(opts.r) and num(opts.g) and num(opts.b) then c = { opts.r, opts.g, opts.b } end
+    local c, hi
+    if Bridge.IsPair(opts.pair) then
+        c, hi = opts.pair.lo, opts.pair.hi
+    elseif num(opts.r) and num(opts.g) and num(opts.b) then
+        c = { opts.r, opts.g, opts.b }
+    end
     glow(host, on ~= false, {
         style = opts.style, frame = frame, parent = frame, layer = "OVERLAY", sub = 7,
-        inset = 0, thick = num(opts.thick) or px(frame, 2), size = num(opts.size), lo = c,
+        inset = 0, thick = num(opts.thick) or px(frame, 2), size = num(opts.size), lo = c, hi = hi,
     })
     host.ezLap = num(lap)
     local d = host.glowDriver
@@ -1515,8 +1575,8 @@ function Bridge.IsRing(style)
     return call("ActionBars.CdmEffects.GlowStyle", opts) == "ring"
 end
 
--- Daylight UI's ring glow on any frame (CdmEffects.SetGlow), in c = { r, g, b } or the
--- accent. API.Glow lays it on a Daylight UI frame's holder; a line's layer is EZ-CDM's.
+-- Daylight UI's ring glow on any frame (CdmEffects.SetGlow), in c = { r, g, b }, a pair
+-- { lo, hi } (Daylight UI 2.5.2) or the accent. API.Glow lays it on a Daylight UI frame's holder; a line's layer is EZ-CDM's.
 function Bridge.RingGlow(frame, on, c) return call("ActionBars.CdmEffects.SetGlow", frame, on, c) end
 
 -- The ready ping's flash brightness (Ping.FLASH_ALPHA), Daylight UI's flash over an icon.
