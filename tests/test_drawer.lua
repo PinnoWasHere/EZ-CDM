@@ -676,7 +676,7 @@ end)
 T.test("drawer options: each line's quiet second row, label: value, then + and", function()
     local DUI, ns, Drawer, _, k, _, Ed = editorWorld()
     Ed.Select(k.clap)
-    T.eq(optionsText(Drawer, 1), "Style: Comet \194\183 Color: #FFD100", "the glow's how, from Grammar.RowOptions")
+    T.eq(optionsText(Drawer, 1), "Style: Comet \194\183 Color: #FFD100 \194\183 Brightness: 100%", "the glow's how, from Grammar.RowOptions")
     T.eq(optionsText(Drawer, 2), "Opacity: " .. math.floor((ns.Bridge.Option({}, "cdAlpha") or 0) * 100 + 0.5) .. "%",
         "the spell's one see-through amount, on its fade line")
     T.eq(#blocksWith(Drawer, "fade"), 0, "no see-through sentence of its own")
@@ -1453,7 +1453,7 @@ T.test("drawer style: no spell style line; a line with no style names the spell'
     Ed.Select(k.clap)
     T.isnil(styleWord(Drawer), "no Other glows use ... line")
     T.isnil(blockWith(Drawer, "style"))
-    T.eq(optionsText(Drawer, 1), "Style: " .. ns.Grammar.StyleName("comet") .. " \194\183 Color: #FFD100",
+    T.eq(optionsText(Drawer, 1), "Style: " .. ns.Grammar.StyleName("comet") .. " \194\183 Color: #FFD100 \194\183 Brightness: 100%",
         "the spell's saved Comet, by name")
     Ed.Select(k.rage)
     T.isnil(styleWord(Drawer), "Bloodrage doesn't glow")
@@ -1466,7 +1466,7 @@ T.test("drawer style: each glow line has its own style word, written live", func
     Ed.Select(k.clap)
     local breathe = ns.Grammar.StyleName("breathe")
     T.eq(sentences(Drawer)[1].said, "When ready, glow.")
-    T.eq(optionsText(Drawer, 1), "Style: " .. breathe .. " \194\183 Color: #FFD100", "the spell's style, by name")
+    T.eq(optionsText(Drawer, 1), "Style: " .. breathe .. " \194\183 Color: #FFD100 \194\183 Brightness: 100%", "the spell's style, by name")
     wordOf(Drawer, 1, "style"):Click()
     T.eq(DUI.Widgets.menuOwner, wordOf(Drawer, 1, "style"), "Daylight UI's menu, under its Options value")
     local want = { "ring" }
@@ -1480,7 +1480,7 @@ T.test("drawer style: each glow line has its own style word, written live", func
     T.deq(EZCDMDB.glowStyle[profile][k.clap], { ready = "twinkle" }, "EZ-CDM's, by moment")
     T.eq(pieceOf(k.clap).glowStyle, "breathe", "the piece's own style untouched")
     T.eq(sentences(Drawer)[1].said, "When ready, glow.")
-    T.eq(optionsText(Drawer, 1), "Style: Twinkle \194\183 Color: #FFD100")
+    T.eq(optionsText(Drawer, 1), "Style: Twinkle \194\183 Color: #FFD100 \194\183 Brightness: 100%")
     -- The spell's style again: the line follows the spell once more.
     wordOf(Drawer, 1, "style"):Click()
     pick(Drawer, "breathe")

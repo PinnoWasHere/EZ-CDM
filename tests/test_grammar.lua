@@ -980,10 +980,10 @@ T.test("grammar options: the sentence says what happens, the Options row says ho
     local glow = { moment = "ready", action = "glow", style = "comet", value = COLOR }
     local said, o = G.Split(glow)
     T.eq(said, "When ready, glow.")
-    T.eq(optionsText(o), "Style: Comet · Color: #336699")
+    T.eq(optionsText(o), "Style: Comet · Color: #336699 · Brightness: 100%")
     T.eq(o[1].key .. " " .. o[2].key, "style color", "each pick keyed as the drawer's word")
     T.deq(o[2].rgb, COLOR, "the picked color goes with it")
-    T.eq(optionsText(G.Options(L("ready", "glow"))), "Style: Ring · Color: accent")
+    T.eq(optionsText(G.Options(L("ready", "glow"))), "Style: Ring · Color: accent · Brightness: 100%")
     T.eq(optionsText(G.Options(L("ready", "sound", SOUND))), "Sound: " .. quest)
     T.eq(optionsText(G.Options(L("unusable", "flash"))), "Repeat: once · Color: accent")
     T.eq(optionsText(G.Options(L("unusable", "flash", { again = true }))), "Repeat: until it stops · Color: accent")
@@ -999,7 +999,7 @@ T.test("grammar options: the sentence says what happens, the Options row says ho
     T.eq(#G.Options(L("cooldown", "gray")), 0, "an action with no how has no Options row")
     T.eq(#G.Options({ moment = "ready" }), 0, "nor a line with no action yet")
     T.eq(optionsText(G.RowOptions({ L("ready", "glow"), L("ready", "sound", SOUND) })),
-        "Style: Ring · Color: accent · Sound: " .. quest, "a row's picks in reading order")
+        "Style: Ring · Color: accent · Brightness: 100% · Sound: " .. quest, "a row's picks in reading order")
     -- The fade's amount, the fall-off lead, a look's picked color and a swapped icon
     -- read in the Options row, not the sentence.
     local function both(line)

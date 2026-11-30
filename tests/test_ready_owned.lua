@@ -307,6 +307,28 @@ T.test("shows: a plain line beside a clause line is one glow, drawn by EZ-CDM", 
     noErrors()
 end)
 
+T.test("owns: a softer ready glow is EZ-CDM's, drawn at its brightness, and reads back", function()
+    local w, key = place(EARTH_SHOCK)
+    local ns = w.ns
+    T.truthy(ns.Draft.Write(key, { lines = { line("ready", "glow", { bright = 0.5 }) } }))
+    w.Pass()
+    local ck = ns.Grammar.ReadyCondition(ns.Kind and ns.Kind(key) or nil) or "offCooldown"
+    T.eq(ns.Conditions.Rule(key)[ck].glow.bright, 0.5, "EZ-CDM's ready line, at half")
+    local p = w.AB.CdmData.Get(1).pieces[key]
+    T.falsy(p.readyGlow, "Daylight UI's own ready glow off")
+    T.deq(ns.Draft.Rules(key).lines, { line("ready", "glow", { bright = 0.5 }) }, "still one ready glow line")
+    local sid = ns.Bridge.SpellOf(key)
+    w.Cooldown(sid, 6); w.Ready(sid); w.Pass()
+    T.eq(ezGlow(w, key), ck .. ":glow", "EZ-CDM draws it")
+    T.falsy(daylightGlow(w, key), "one glow")
+    -- Back to full: Daylight UI's own again.
+    T.truthy(ns.Draft.Write(key, { lines = { line("ready", "glow") } }))
+    w.Pass()
+    T.eq(w.AB.CdmData.Get(1).pieces[key].readyGlow, true, "Daylight UI's ready glow back")
+    T.isnil(ns.Conditions.Rule(key) and ns.Conditions.Rule(key)[ck], "EZ-CDM's line gone")
+    noErrors()
+end)
+
 T.test("shows: EZ-CDM's ready glow draws as Daylight UI's: its colour, the piece's style, no halo", function()
     local w, key = place(EARTH_SHOCK)
     local B, API = w.ns.Bridge, w.DUI.API

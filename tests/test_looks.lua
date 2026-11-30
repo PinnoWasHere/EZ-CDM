@@ -661,7 +661,8 @@ T.test("looks glow: Brightness shows on EZ-CDM's glow lines only, and round-trip
     end
     T.eq(brightOf({ moment = "unusable", action = "glow" }), "100%", "full by default")
     T.eq(brightOf({ moment = "unusable", action = "glow", bright = 0.4 }), "40%")
-    T.isnil(brightOf({ moment = "ready", action = "glow" }), "Daylight UI's ready glow takes none yet")
+    T.eq(brightOf({ moment = "ready", action = "glow" }), "100%", "the ready glow too (Ready.lua draws it below 100%)")
+    T.isnil(brightOf({ moment = "usable", action = "glow" }), "Daylight UI's usable glow takes none yet")
     T.falsy(G.IsBright(0.05), "under 10% refused")
     T.truthy(G.IsBright(1))
     noErrors()

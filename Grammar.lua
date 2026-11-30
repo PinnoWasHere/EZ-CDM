@@ -184,6 +184,13 @@ end
 
 local function hasClauses(line) return type(line.clauses) == "table" and #line.clauses > 0 end
 
+-- Whether an owned line becomes EZ-CDM's: it takes an "and" clause, or it is a glow
+-- below full brightness, which Daylight UI's glow can't draw.
+local function ownsLine(line)
+    if hasClauses(line) then return true end
+    return line.action == "glow" and type(line.bright) == "number" and line.bright < 1
+end
+
 -- An entry as it writes on kind: a merged one's EZ-CDM entry (nil where kind merges
 -- none), any other entry itself.
 local function resolved(entry, kind)
@@ -813,7 +820,7 @@ end
 function Grammar.Canonical(line, kind)
     local entry = type(line) == "table" and MAP[line.moment] and MAP[line.moment][line.action]
     local to = entry and (entry.alias or (entry.merges and mergeOf(entry, kind))
-        or (entry.owns and hasClauses(line) and ownedOf(entry, kind)))
+        or (entry.owns and ownsLine(line) and ownedOf(entry, kind)))
     if not to then return line end
     local out = {}
     for k, v in pairs(line) do out[k] = v end
@@ -969,7 +976,7 @@ end
 function Grammar.LineCondition(line, kind)
     local e = type(line) == "table" and MAP[line.moment] and MAP[line.moment][line.action]
     if e and e.owns then
-        local m = hasClauses(line) and ownedOf(e, kind)
+        local m = ownsLine(line) and ownedOf(e, kind)
         return m and MAP[m.moment][m.action].cond or nil
     end
     e = resolved(e, kind)
@@ -2504,7 +2511,7 @@ local function actionOptions(out, line, kind, spellStyle)
         colorOption(out, (isRGB(line.value) or Bridge.IsPair(line.value)) and line.value or nil, a)
         -- Brightness on EZ-CDM's own glows; Daylight UI's glows take none yet.
         local entry = MAP[line.moment] and MAP[line.moment][a]
-        if entry and entry.glow then
+        if entry and (entry.glow or (entry.owns and ownedOf(entry, kind))) then
             option(out, "bright", math.floor((line.bright or 1) * 100 + 0.5) .. "%", a)
         end
     elseif valued == "fill" then
