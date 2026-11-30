@@ -436,7 +436,7 @@ local function wordOf(Drawer, i, kind)
     end
 end
 
--- Line i's Options row as words: "Style: the spell's style · Color: #FFD100".
+-- Line i's Options row as words: "Style: Ring · Color: #FFD100".
 local function optionsText(Drawer, i)
     local o = optionsOf(Drawer, i)
     return o and (o.said:gsub("%s*%+ and$", "")) or nil
@@ -676,7 +676,7 @@ end)
 T.test("drawer options: each line's quiet second row, label: value, then + and", function()
     local DUI, ns, Drawer, _, k, _, Ed = editorWorld()
     Ed.Select(k.clap)
-    T.eq(optionsText(Drawer, 1), "Style: the spell's style \194\183 Color: #FFD100", "the glow's how, from Grammar.RowOptions")
+    T.eq(optionsText(Drawer, 1), "Style: Comet \194\183 Color: #FFD100", "the glow's how, from Grammar.RowOptions")
     T.eq(optionsText(Drawer, 2), "Opacity: " .. math.floor((ns.Bridge.Option({}, "cdAlpha") or 0) * 100 + 0.5) .. "%",
         "the spell's one see-through amount, on its fade line")
     T.eq(#blocksWith(Drawer, "fade"), 0, "no see-through sentence of its own")
@@ -1448,31 +1448,13 @@ local function styleWord(Drawer)
     end
 end
 
-T.test("drawer style: the glow style in Daylight UI's own labels, one per spell, written live", function()
-    local DUI, ns, Drawer, AB, k, _, Ed = editorWorld()
+T.test("drawer style: no spell style line; a line with no style names the spell's", function()
+    local _, ns, Drawer, _, k, _, Ed = editorWorld()
     Ed.Select(k.clap)
-    local w, b = styleWord(Drawer)
-    T.truthy(w, "Thunder Clap glows, so its style shows")
-    T.eq(b.said, "Other glows use Comet.", "the card's label for its saved style")
-    T.isnil(blockWith(Drawer, "styleNote"), "no one-style note: each glow line takes its own")
-    w:Click()
-    T.eq(DUI.Widgets.menuOwner, w, "Daylight UI's menu, under the word")
-    local want, labels = { "ring" }, {}
-    for _, st in ipairs(DUI.API.GlowStyles()) do
-        labels[st.key] = st.label
-        if not ns.Bridge.GLOW_MOVED[st.key] then want[#want + 1] = st.key end
-    end
-    T.eq(keysText(strip(Drawer).keys), keysText(want), "Ring, then API.GlowStyles() less Comet and Shine, in the card's order")
-    T.eq(stub.Text(strip(Drawer).chip.breathe.text), labels.breathe, "Daylight UI's own label")
-    T.isnil(strip(Drawer).chip.comet, "its saved Comet is no chip, though the sentence names it")
-    pick(Drawer, "breathe")
-    T.eq(pieceOf(k.clap).glowStyle, "breathe")
-    local style
-    for _, r in ipairs(AB.CdmCard.ROWS.look) do
-        if r.item and r.item.key == "cdm.card.glowStyle" then style = r.item.get() end
-    end
-    T.eq(style, "breathe", "the card's Style reads it back")
-    -- No glow, no style line.
+    T.isnil(styleWord(Drawer), "no Other glows use ... line")
+    T.isnil(blockWith(Drawer, "style"))
+    T.eq(optionsText(Drawer, 1), "Style: " .. ns.Grammar.StyleName("comet") .. " \194\183 Color: #FFD100",
+        "the spell's saved Comet, by name")
     Ed.Select(k.rage)
     T.isnil(styleWord(Drawer), "Bloodrage doesn't glow")
     noErrors()
@@ -1480,27 +1462,28 @@ end)
 
 T.test("drawer style: each glow line has its own style word, written live", function()
     local DUI, ns, Drawer, AB, k, _, Ed = editorWorld()
+    AB.CdmData.SetSpellValue(AB.CdmData.Ensure(1), k.clap, "glowStyle", "breathe")
     Ed.Select(k.clap)
+    local breathe = ns.Grammar.StyleName("breathe")
     T.eq(sentences(Drawer)[1].said, "When ready, glow.")
-    T.eq(optionsText(Drawer, 1), "Style: the spell's style \194\183 Color: #FFD100")
+    T.eq(optionsText(Drawer, 1), "Style: " .. breathe .. " \194\183 Color: #FFD100", "the spell's style, by name")
     wordOf(Drawer, 1, "style"):Click()
     T.eq(DUI.Widgets.menuOwner, wordOf(Drawer, 1, "style"), "Daylight UI's menu, under its Options value")
-    local want = { "piece", "ring" }
+    local want = { "ring" }
     for _, st in ipairs(DUI.API.GlowStyles()) do
         if not ns.Bridge.GLOW_MOVED[st.key] then want[#want + 1] = st.key end
     end
-    T.eq(keysText(strip(Drawer).keys), keysText(want), "the spell's style, then the styles EZ-CDM offers")
-    T.eq(stub.Text(strip(Drawer).chip.piece.text), "the spell's style")
-    T.truthy(strip(Drawer).chip.piece.check:IsShown(), "none of its own yet")
+    T.eq(keysText(strip(Drawer).keys), keysText(want), "the styles EZ-CDM offers, nothing else")
+    T.truthy(strip(Drawer).chip.breathe.check:IsShown(), "the spell's style ticked, in use")
     pick(Drawer, "twinkle")
     local profile = ns.Bridge.ProfileOf(1)
     T.deq(EZCDMDB.glowStyle[profile][k.clap], { ready = "twinkle" }, "EZ-CDM's, by moment")
-    T.eq(pieceOf(k.clap).glowStyle, "comet", "the piece's own style untouched")
+    T.eq(pieceOf(k.clap).glowStyle, "breathe", "the piece's own style untouched")
     T.eq(sentences(Drawer)[1].said, "When ready, glow.")
     T.eq(optionsText(Drawer, 1), "Style: Twinkle \194\183 Color: #FFD100")
-    T.eq(blockWith(Drawer, "style").said, "Other glows use Comet.", "the piece's style, for the rest")
-    -- Back to the spell's style.
-    pick(Drawer, "piece")
+    -- The spell's style again: the line follows the spell once more.
+    wordOf(Drawer, 1, "style"):Click()
+    pick(Drawer, "breathe")
     T.isnil(EZCDMDB.glowStyle[profile], "cleared")
     T.eq(sentences(Drawer)[1].said, "When ready, glow.")
     -- Another action drops the style; a line that isn't a glow has no style word.
@@ -1884,27 +1867,17 @@ T.test("drawer style: an EZ-ringed piece offers no style, and no second ring not
     T.isnil(blockWith(Drawer, "style"), "no Other glows use ... line")
     T.isnil(blockWith(Drawer, "styleNote"), "no one-style note")
     T.isnil(blockWith(Drawer, "ezRingStyle"), "the line's own note already says it is a ring")
-    T.isnil(blockWith(Drawer, "ezRingOther"), "no saved style to name")
     noErrors()
 end)
 
-T.test("drawer style: a saved style on an EZ-ringed piece stays, and the note names it", function()
-    local DUI, ns, Drawer, AB, k = ringWorld("comet")
-    local labels = {}
-    for _, st in ipairs(DUI.API.GlowStyles()) do labels[st.key] = st.label end
+T.test("drawer style: a saved style on an EZ-ringed piece stays", function()
+    local _, ns, Drawer, AB, k = ringWorld("comet")
     T.isnil(styleWord(Drawer), "no style chips")
-    local other = blockWith(Drawer, "ezRingOther")
-    T.truthy(other, "the saved style's note")
-    T.eq(other.said, ("Its other glows still use %s."):format(labels.comet))
-    T.eq(other.tokens[1].piece.size, "small")
     local function saved() return AB.CdmData.Get(1).pieces[k.shout].glowStyle end
     T.eq(saved(), "comet", "left as it was")
     -- Another write from the drawer's rules keeps it.
     T.truthy(ns.Draft.Write(k.shout, ns.Draft.Rules(k.shout)))
     T.eq(saved(), "comet", "still Daylight UI's for the piece's other glows")
-    -- A game-drawn piece with a glow still offers the style.
-    AB.CdmEditor.Select(k.clap)
-    T.truthy(styleWord(Drawer), "Thunder Clap's style strip")
     noErrors()
 end)
 
@@ -1945,7 +1918,7 @@ T.test("drawer fall-off: the lead and the sound, picked in the drawer, round-tri
         Ed.Select(k.rend)
         local glow = addRecast(Drawer, "glow")
         T.eq(sentences(Drawer)[glow].said, "When about to fall off, glow.", "the lead is no part of the sentence")
-        T.eq(optionsText(Drawer, glow), "Alert: " .. W.daylightTiming .. " \194\183 Style: the spell's style \194\183 Color: accent",
+        T.eq(optionsText(Drawer, glow), "Alert: " .. W.daylightTiming .. " \194\183 Style: Ring \194\183 Color: accent",
             "no lead yet: Daylight UI's own timing, first")
         T.eq(pieceOf(k.rend).clipGlow, true, "Daylight UI's recast glow")
         wordOf(Drawer, glow, "lead"):Click()
@@ -1954,7 +1927,7 @@ T.test("drawer fall-off: the lead and the sound, picked in the drawer, round-tri
         T.eq(box:GetText(), "", "blank: Daylight UI's timing")
         T.truthy(optionsOf(Drawer, glow).said:find("A whole number from 1 to 10.", 1, true), "its range beside it")
         typeBox("5")
-        T.eq(optionsText(Drawer, glow), "Alert: 5 seconds \194\183 Style: the spell's style \194\183 Color: accent")
+        T.eq(optionsText(Drawer, glow), "Alert: 5 seconds \194\183 Style: Ring \194\183 Color: accent")
         local profile = ns.Bridge.ProfileOf(1)
         T.deq(EZCDMDB.fallOff[profile][k.rend], { lead = 5 }, "EZ-CDM's rule")
         -- A sound on the same moment takes the piece's lead, and joins the glow's line.

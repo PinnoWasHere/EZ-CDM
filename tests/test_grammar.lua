@@ -983,7 +983,7 @@ T.test("grammar options: the sentence says what happens, the Options row says ho
     T.eq(optionsText(o), "Style: Comet · Color: #336699")
     T.eq(o[1].key .. " " .. o[2].key, "style color", "each pick keyed as the drawer's word")
     T.deq(o[2].rgb, COLOR, "the picked color goes with it")
-    T.eq(optionsText(G.Options(L("ready", "glow"))), "Style: the spell's style · Color: accent")
+    T.eq(optionsText(G.Options(L("ready", "glow"))), "Style: Ring · Color: accent")
     T.eq(optionsText(G.Options(L("ready", "sound", SOUND))), "Sound: " .. quest)
     T.eq(optionsText(G.Options(L("unusable", "flash"))), "Repeat: once · Color: accent")
     T.eq(optionsText(G.Options(L("unusable", "flash", { again = true }))), "Repeat: until it stops · Color: accent")
@@ -999,7 +999,7 @@ T.test("grammar options: the sentence says what happens, the Options row says ho
     T.eq(#G.Options(L("cooldown", "gray")), 0, "an action with no how has no Options row")
     T.eq(#G.Options({ moment = "ready" }), 0, "nor a line with no action yet")
     T.eq(optionsText(G.RowOptions({ L("ready", "glow"), L("ready", "sound", SOUND) })),
-        "Style: the spell's style · Color: accent · Sound: " .. quest, "a row's picks in reading order")
+        "Style: Ring · Color: accent · Sound: " .. quest, "a row's picks in reading order")
     -- The fade's amount, the fall-off lead, a look's picked color and a swapped icon
     -- read in the Options row, not the sentence.
     local function both(line)
@@ -1008,14 +1008,14 @@ T.test("grammar options: the sentence says what happens, the Options row says ho
     end
     T.eq(both(L("ready", "fade", 0.25)), "When ready, fade. | Opacity: 25%")
     T.eq(both({ moment = "recast", action = "glow", at = 5 }),
-        "When about to fall off, glow. | Alert: 5 seconds · Style: the spell's style · Color: accent")
+        "When about to fall off, glow. | Alert: 5 seconds · Style: Ring · Color: accent")
     T.eq(optionsText(G.Options({ moment = "recast", action = "sound", at = 1, value = SOUND })),
         "Alert: 1 second · Sound: " .. quest)
     T.eq(optionsText(G.Options({ moment = "recast", action = "glow" })),
-        "Alert: Daylight's timing · Style: the spell's style · Color: accent", "no lead: Daylight UI's timing")
+        "Alert: Daylight's timing · Style: Ring · Color: accent", "no lead: Daylight UI's timing")
     T.eq(optionsText(G.RowOptions({ { moment = "recast", action = "glow", at = 5 },
         { moment = "recast", action = "sound", at = 5, value = SOUND } })),
-        "Alert: 5 seconds · Style: the spell's style · Color: accent · Sound: " .. quest, "a row's lead once, first")
+        "Alert: 5 seconds · Style: Ring · Color: accent · Sound: " .. quest, "a row's lead once, first")
     T.eq(both(L("unusable", "flash", { COLOR[1], COLOR[2], COLOR[3] })),
         "When it can't be used, flash. | Repeat: once · Color: #336699")
     T.eq(both(L("unusable", "border", COLOR)), "When it can't be used, color the border. | Color: #336699")
@@ -2097,7 +2097,6 @@ T.test("grammar style: the words", function()
     T.eq(G.Describe(GL("ready", "comet", COLOR)), "When ready, glow.")
     T.eq(G.Describe(GL("ready")), "When ready, glow.", "no style of its own: no style words")
     T.eq(G.StyleWords("Comet"), "Other glows use Comet.", "the piece's style line")
-    T.eq(W.pieceStyle, "the spell's style", "a glow line's style with none of its own, in its Options row")
     T.isnil(W.styleNote, "no one-style note")
     T.eq(G.StyleName("breathe"), "Breathing", "the card's label")
     noErrors()

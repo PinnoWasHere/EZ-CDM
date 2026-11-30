@@ -1872,8 +1872,6 @@ Grammar.WORDING = {
     -- A gradient's two ends in a glow's color menu, each opening Daylight UI's picker.
     gradientFrom = "first color…",
     gradientTo = "second color…",
-    -- A glow line with no style of its own uses the spell's.
-    pieceStyle = "the spell's style",
     -- The almost-ready numbers: their seconds, and Daylight UI's own color on its chip.
     lastSeconds = "for the last",
     seconds = { one = "%d second", other = "%d seconds" },
@@ -1907,7 +1905,6 @@ Grammar.WORDING = {
     },
     -- In place of the glow style line on such a piece, and under it when another
     -- style is saved (%s is that style's name), which Daylight UI keeps for the rest.
-    ezRingOther = "Its other glows still use %s.",
     -- Over the group words: every spell in the group (%s), or the spell alone.
     wholeGroup = "For its whole group: %s",
     thisSpell = "For this spell:",
@@ -2491,12 +2488,12 @@ local function leadOption(out, line)
 end
 
 -- One action's picks, after any lead.
-local function actionOptions(out, line, kind)
+local function actionOptions(out, line, kind, spellStyle)
     local a = line.action
     local valued = Grammar.ValueKind(line.moment, a)
     if a == "glow" then
         if not Grammar.RingOnly(kind, line.moment) then
-            option(out, "style", line.style ~= nil and styleName(line.style) or WORDING.pieceStyle, a)
+            option(out, "style", styleName(line.style or spellStyle or Bridge.Option({}, "glowStyle")), a)
         end
         colorOption(out, (isRGB(line.value) or Bridge.IsPair(line.value)) and line.value or nil, a)
     elseif valued == "fill" then
@@ -2538,24 +2535,25 @@ end
 -- style and color, a fill's way and color, a flash's repeat and color, a flare's
 -- design, moves and sound, a text's words, a swapped icon, a look's color, the
 -- numbers' color, a fade's opacity, a sound. Other actions have none.
-function Grammar.Options(line, kind)
+-- spellStyle: the spell's glow style, which a glow line with none of its own uses.
+function Grammar.Options(line, kind, spellStyle)
     local out = {}
     if type(line) ~= "table" or line.action == nil or line.moment == nil then return out end
     leadOption(out, line)
-    actionOptions(out, line, kind)
+    actionOptions(out, line, kind, spellStyle)
     return out
 end
 
 -- The Options row of a line of several actions: the lead once, then each action's
 -- picks in turn.
-function Grammar.RowOptions(lines, kind)
+function Grammar.RowOptions(lines, kind, spellStyle)
     local out = {}
     lines = type(lines) == "table" and lines or {}
     for _, l in ipairs(lines) do
         if type(l) == "table" and l.moment ~= nil and l.action ~= nil and leadOption(out, l) then break end
     end
     for _, l in ipairs(lines) do
-        if type(l) == "table" and l.moment ~= nil and l.action ~= nil then actionOptions(out, l, kind) end
+        if type(l) == "table" and l.moment ~= nil and l.action ~= nil then actionOptions(out, l, kind, spellStyle) end
     end
     return out
 end

@@ -468,7 +468,7 @@ local function words(s, pieces, opts)
     b.line, b.group, b.form, b.note, b.notice, b.refusal, b.adds, b.fade, b.shared, b.choices, b.hint, b.default,
         b.groupHead, b.shows, b.style, b.ezGlow, b.ezReload = nil, nil, nil, nil, nil, nil, nil, nil, nil,
         nil, nil, nil, nil, nil, nil, nil, nil
-    b.ezRingOther, b.fallOff, b.copy, b.hidden, b.never, b.grayOwned = nil, nil, nil, nil, nil, nil
+    b.fallOff, b.copy, b.hidden, b.never, b.grayOwned = nil, nil, nil, nil, nil
     b.onRemove = opts.onRemove
     b.remove:SetShown(opts.onRemove ~= nil)
     return b
@@ -1194,13 +1194,8 @@ end
 
 -- The glow styles EZ-CDM offers (Bridge.OfferedStyles) in the card's order, and every
 -- style's label, so a piece's own style EZ no longer offers still reads by name.
--- piece puts "the spell's style" first, for a glow line with no style of its own.
-local function styleChoices(piece)
+local function styleChoices()
     local keys, values = {}, {}
-    if piece then
-        keys[1] = "piece"
-        values.piece = WORDING.pieceStyle
-    end
     for _, st in ipairs(Bridge.GlowStyles() or {}) do values[st.key] = st.label end
     for _, st in ipairs(Bridge.OfferedStyles()) do keys[#keys + 1] = st.key end
     return keys, values
@@ -1471,10 +1466,12 @@ local function optionWord(o, x, kind, rules, row)
         end
         return piece
     elseif key == "style" then
-        local keys, values = styleChoices(true)
+        -- The style in use is ticked. The spell's own style puts the line back on it.
+        local keys, values = styleChoices()
+        local spell = rules.style or Bridge.Option({}, "glowStyle")
         piece.onClear = line.style ~= nil and function() edit(function(r) r.lines[x].style = nil end) end or nil
-        return menu(keys, values, line.style or "piece", function(k)
-            edit(function(r) r.lines[x].style = k ~= "piece" and k or nil end)
+        return menu(keys, values, line.style or spell, function(k)
+            edit(function(r) r.lines[x].style = k ~= spell and k or nil end)
         end)
     elseif key == "fillDir" then
         local _, _, dir = Grammar.FillPicks(line.value, kind, line)
@@ -1636,7 +1633,7 @@ end
 -- A line not finished yet has no picks, so its row may hold "+ and" alone.
 local function optionsRow(s, kind, rules, row)
     local lines = rowLines(rules, row)
-    local opts = Grammar.RowOptions(lines, kind)
+    local opts = Grammar.RowOptions(lines, kind, rules.style or Bridge.Option({}, "glowStyle"))
     -- The spell's one opacity shows on its first fade line's row.
     local fadeAt, has = nil, false
     for x, l in ipairs(rules.lines) do
@@ -1820,35 +1817,6 @@ local function sentence(s, kind, rules, row)
         end
     end
     return b
-end
-
--- The spell's glow style, for its glows with no style of their own: shown while a
--- line glows or a style is saved. A piece whose up glow is EZ-CDM's combat ring
--- offers no style, since its line's note already says the glow is a ring. A saved
--- style stays as it is: Daylight UI uses it for the piece's other glows, and a note
--- says so. Its word opens Daylight UI's menu.
-local function styleLine(s, rules, key)
-    local glows = rules.style ~= nil
-    for _, l in ipairs(rules.lines) do glows = glows or l.action == "glow" end
-    if not glows then return end
-    local keys, values = styleChoices(false)
-    if Effects.Drawn(key) and Effects.Get(key) ~= nil then
-        if rules.style ~= nil then
-            local name = values[rules.style] or tostring(rules.style)
-            words(s, { { text = WORDING.ezRingOther:format(name), size = "small", color = "LABEL" } }).ezRingOther = true
-        end
-        return
-    end
-    local now = rules.style or Bridge.Option({}, "glowStyle")
-    local text = Grammar.StyleWords("\1")
-    local before, after = text:match("^(.-)\1(.*)$")
-    local b = words(s, {
-        { text = before },
-        menuWord(values[now] or tostring(now), "style", "style", keys, values, now,
-            function(k) edit(function(r) r.style = k end) end),
-        { text = after },
-    })
-    b.style = true
 end
 
 -- What it shows, for a piece the card's What it shows row takes: one sentence,
@@ -2352,7 +2320,6 @@ local function spellBody(s, key)
     -- Proc Alerts lists this piece's proc, so it flares there.
     local procNote = Grammar.ProcAlertNote(kind)
     if procNote then words(s, { { text = procNote, size = "small", color = "LABEL" } }).procNote = true end
-    styleLine(s, rules, key)
     groupLines(s, rules)
     formLines(s, kind, rules)
     addLinks(s, kind, rules)
