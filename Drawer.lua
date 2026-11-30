@@ -1451,6 +1451,12 @@ local function optionWord(o, x, kind, rules, row)
         local now = opacityOf(rules)
         return boxed({ kind = "num", text = tostring(now), current = now, clean = wholeIn(0, 100),
             hint = WORDING.range:format(0, 100), write = function(p) edit(function(r) setOpacity(r, p) end) end })
+    elseif key == "bright" then
+        local now = math.floor((line.bright or 1) * 100 + 0.5)
+        return boxed({ kind = "num", text = tostring(now), current = now, clean = wholeIn(10, 100),
+            hint = WORDING.range:format(10, 100), write = function(p)
+                edit(function(r) r.lines[x].bright = p < 100 and p / 100 or nil end)
+            end })
     elseif key == "text" then
         local now = type(line.value) == "string" and line.value or nil
         return boxed({ kind = "words", text = now or "", current = now,

@@ -617,6 +617,56 @@ T.test("looks glow: an EZ-CDM glow line runs API.GlowAround in its own style and
     noErrors()
 end)
 
+T.test("looks glow: a softer ring draws Daylight UI's ring on a dim frame at its brightness", function()
+    local DUI, ns = world({ { moment = "unusable", action = "glow", style = "ring", bright = 0.5 } })
+    local Fx = stub.actionbars.CdmEffects
+    local on = {}
+    local keep = Fx.SetGlow
+    Fx.SetGlow = function(item, lit, c)
+        if lit then on[#on + 1] = item end
+        return keep(item, lit, c)
+    end
+    block()
+    Fx.SetGlow = keep
+    local f = on[#on]
+    T.truthy(f, "Daylight UI's ring lit")
+    T.eq(f:GetAlpha(), 0.5, "on a frame at the line's brightness")
+    noErrors()
+end)
+
+T.test("looks glow: a softer glow line draws on a dim frame at its brightness", function()
+    local DUI, ns, _, key = world({ { moment = "unusable", action = "glow", style = "comet", bright = 0.4 } })
+    local asked, where = {}, {}
+    local W = DUI.Widgets
+    local keep = W.GlowAround
+    W.GlowAround = function(host, on, opts)
+        if on then asked[#asked + 1], where[#where + 1] = opts, opts.frame end
+        return keep(host, on, opts)
+    end
+    block()
+    W.GlowAround = keep
+    T.eq(ns.Conditions.Rule(key).notUsable.glow.bright, 0.4, "saved per line")
+    local f = where[#where]
+    T.truthy(f, "Daylight UI's strip lit")
+    T.eq(f:GetAlpha(), 0.4, "on a frame at the line's brightness")
+    T.truthy(f:GetParent() ~= nil and f:GetParent():GetAlpha() ~= nil, "a child over the line's target")
+    noErrors()
+end)
+
+T.test("looks glow: Brightness shows on EZ-CDM's glow lines only, and round-trips", function()
+    local _, ns = world({})
+    local G = ns.Grammar
+    local function brightOf(line)
+        for _, o in ipairs(G.Options(line)) do if o.key == "bright" then return o.value end end
+    end
+    T.eq(brightOf({ moment = "unusable", action = "glow" }), "100%", "full by default")
+    T.eq(brightOf({ moment = "unusable", action = "glow", bright = 0.4 }), "40%")
+    T.isnil(brightOf({ moment = "ready", action = "glow" }), "Daylight UI's ready glow takes none yet")
+    T.falsy(G.IsBright(0.05), "under 10% refused")
+    T.truthy(G.IsBright(1))
+    noErrors()
+end)
+
 T.test("looks glow: a gradient glow line lights Daylight UI's strip from its first color to its second", function()
     local PAIR = { lo = { 1, 0, 0 }, hi = { 0, 0, 1 } }
     local DUI, ns, _, key = world({ { moment = "unusable", action = "glow", value = PAIR, style = "comet" } })

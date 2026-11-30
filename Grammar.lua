@@ -244,6 +244,10 @@ end
 
 local function sameRGB(a, b) return a[1] == b[1] and a[2] == b[2] and a[3] == b[3] end
 
+-- A glow's brightness: 0.1 to 1 (10 to 100%). Nil is full.
+Grammar.BRIGHT_MIN = 0.1
+function Grammar.IsBright(v) return type(v) == "number" and v >= Grammar.BRIGHT_MIN and v <= 1 end
+
 -- A glow's value: a color, or two colors where Daylight UI's glows take them.
 local function isGlowValue(v) return isRGB(v) or (Bridge.IsPair(v) and Bridge.GlowPairs()) end
 local function copyGlowValue(v)
@@ -1370,7 +1374,7 @@ local function condSpec(line, entry, kind)
     end
     local spec = Conditions.Spec(ck, line.action, { n = line.n,
         value = (entry.sound or entry.glow or entry.valued) and line.value or nil,
-        style = entry.glow and line.style or nil, clauses = clauses })
+        style = entry.glow and line.style or nil, bright = entry.glow and line.bright or nil, clauses = clauses })
     return spec
 end
 
@@ -1448,6 +1452,8 @@ function Grammar.Compile(rules, kind)
         elseif entry.sound and not isSound(line.value) then
             problem({ line = i, code = "value" })
         elseif entry.lead and line.at ~= nil and not isLead(line.at) then
+            problem({ line = i, code = "value" })
+        elseif line.bright ~= nil and not (entry.glow and Grammar.IsBright(line.bright)) then
             problem({ line = i, code = "value" })
         elseif line.style ~= nil and not ((entry.style or entry.glow) and styleKnown(line.style)) then
             problem({ line = i, code = "value" })
@@ -1576,7 +1582,7 @@ local function condLine(m, a, entry, v)
     if type(v) == "table" then
         line.n = v.n
         if entry.sound then line.value = v.value end
-        if entry.glow then line.value, line.style = v.value, v.style end
+        if entry.glow then line.value, line.style, line.bright = v.value, v.style, v.bright end
         if entry.valued then line.value = v.value end
         if type(v.clauses) == "table" then
             line.clauses = {}
@@ -1861,7 +1867,7 @@ Grammar.WORDING = {
     -- sentence says what happens; its Options row says how (Grammar.Options).
     options = {
         style = "Style", color = "Color", fillDir = "Fills", sound = "Sound", flashRepeat = "Repeat",
-        design = "Flare", anim = "Moves", flareSound = "Sound", text = "Words", fade = "Opacity",
+        design = "Flare", anim = "Moves", flareSound = "Sound", text = "Words", fade = "Opacity", bright = "Brightness",
         lead = "Alert", icon = "Icon",
     },
     -- A picked color reads as its hex code (Grammar.Hex), in that color.
@@ -2496,6 +2502,11 @@ local function actionOptions(out, line, kind, spellStyle)
             option(out, "style", styleName(line.style or spellStyle or Bridge.Option({}, "glowStyle")), a)
         end
         colorOption(out, (isRGB(line.value) or Bridge.IsPair(line.value)) and line.value or nil, a)
+        -- Brightness on EZ-CDM's own glows; Daylight UI's glows take none yet.
+        local entry = MAP[line.moment] and MAP[line.moment][a]
+        if entry and entry.glow then
+            option(out, "bright", math.floor((line.bright or 1) * 100 + 0.5) .. "%", a)
+        end
     elseif valued == "fill" then
         local L = ns.Looks
         local _, _, dir, color = Grammar.FillPicks(line.value, kind, line)

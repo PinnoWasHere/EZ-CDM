@@ -527,6 +527,8 @@ function Conditions.Spec(ck, action, spec)
             out.value = Bridge.CopyPair(v)
         end
         if type(spec.style) == "string" then out.style = spec.style end
+        local b = spec.bright
+        if type(b) == "number" and b >= 0.1 and b < 1 then out.bright = b end
     else
         local e = effects[act.effect]
         if e and e.value then out.value = Conditions.CleanValue(e.value, spec.value) end
@@ -715,7 +717,7 @@ local function optsFor(act, spec, k, id)
     local out = { key = k, line = id }
     for f, v in pairs(act.opts or {}) do out[f] = v end
     if type(spec) == "table" then
-        out.value, out.n, out.style = spec.value, spec.n, spec.style
+        out.value, out.n, out.style, out.bright = spec.value, spec.n, spec.style, spec.bright
         -- An owned ready line (Ready.Drawn): drawn as Daylight UI's own; daylight is
         -- the player's own Daylight UI line.
         out.ready, out.daylight = spec.ready, spec.daylight

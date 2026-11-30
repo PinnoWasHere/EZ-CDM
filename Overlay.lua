@@ -297,41 +297,59 @@ if type(API) == "table" then
     -- part may drive it. Another line's off leaves a lit glow alone. A light glow put
     -- out goes a frame later, so a line that lights the same target in the same pass
     -- keeps it lit: Daylight UI's GlowAround keeps fading out when asked on again at once.
+    -- A line below full brightness draws on a dim frame over its target, whose alpha is
+    -- the brightness: the target's own alpha is the line's on and off. Its ring goes
+    -- through Bridge.RingGlow and its lights through Bridge.PacedGlow. Workaround:
+    -- Daylight UI's glows take no brightness (docs/reference/dui-prs/glow-bright.md).
     local glowing = setmetatable({}, { __mode = "k" })
-    -- Target -> { [how] = true }: light glows going out next frame.
+    -- Target -> { [how] = surface }: light glows going out next frame.
     local going = setmetatable({}, { __mode = "k" })
+    local dims = setmetatable({}, { __mode = "k" })
 
-    local function lightsOff(target, how)
-        if how == "paced" or how == "pair" then Bridge.PacedGlow(target, false) else API.GlowAround(target, false) end
+    local function dimOf(target, bright)
+        local d = dims[target]
+        if not d then
+            d = CreateFrame("Frame", nil, target)
+            d:SetAllPoints(target)
+            dims[target] = d
+        end
+        d:SetAlpha(bright)
+        d:Show()
+        return d
+    end
+
+    local LIGHTS = { lights = true, paced = true, pair = true, dimLights = true }
+
+    local function lightsOff(surface, how)
+        if how == "lights" then API.GlowAround(surface, false) else Bridge.PacedGlow(surface, false) end
     end
 
     local function goneNow(target)
         local set = going[target]
         going[target] = nil
-        for how in pairs(set or {}) do lightsOff(target, how) end
+        for how, surface in pairs(set or {}) do lightsOff(surface, how) end
     end
 
     local function glowOff(target, now)
         local was = glowing[target]
         if not was then return end
         glowing[target] = nil
-        if was.how == "lights" or was.how == "paced" or was.how == "pair" then
-            if now then return lightsOff(target, was.how) end
+        local surface = was.surface or target
+        if LIGHTS[was.how] then
+            if now then return lightsOff(surface, was.how) end
             going[target] = going[target] or {}
-            going[target][was.how] = true
+            going[target][was.how] = surface
             C_Timer.After(0, function()
                 local set = going[target]
                 if not (set and set[was.how]) then return end
                 set[was.how] = nil
                 if next(set) == nil then going[target] = nil end
-                lightsOff(target, was.how)
+                lightsOff(surface, was.how)
             end)
         elseif was.how == "api" then
             API.Glow(was.frame, false)
-        elseif was.how == "apiPair" then
-            Bridge.RingGlow(API.Attach(was.frame), false)
         else
-            Bridge.RingGlow(target, false)
+            Bridge.RingGlow(surface, false)
         end
     end
 
@@ -356,20 +374,25 @@ if type(API) == "table" then
             local ring = Bridge.IsRing(opts.style)
             local how = ring and (frame and API.Attach(frame) == target and "api" or "layer")
                 or (opts.style == "breathe" and not opts.ready and "paced" or "lights")
-            if pair and how == "api" then how = "apiPair" elseif pair and how == "lights" then how = "pair" end
+            local bright = type(opts.bright) == "number" and opts.bright < 1 and opts.bright or nil
+            if (pair or bright) and how == "api" then how = "apiPair"
+            elseif bright and how ~= "layer" then how = "dimLights"
+            elseif pair and how == "lights" then how = "pair" end
+            local surface = target
+            if how == "apiPair" then surface = API.Attach(frame) end
+            if bright then surface = dimOf(surface, bright) end
             local was = glowing[target]
-            if was and was.how ~= how then glowOff(target) end
+            if was and (was.how ~= how or (was.surface or target) ~= surface) then glowOff(target) end
             if going[target] then going[target][how] = nil end
+            local paint = pair and Bridge.CopyPair(pair) or (c and { c[1], c[2], c[3] }) or nil
             if how == "api" then
                 API.Glow(frame, true, c and c[1], c and c[2], c and c[3])
-            elseif how == "apiPair" then
-                Bridge.RingGlow(API.Attach(frame), true, Bridge.CopyPair(pair))
-            elseif how == "layer" then
-                Bridge.RingGlow(target, true, pair and Bridge.CopyPair(pair) or (c and { c[1], c[2], c[3] }) or nil)
+            elseif how == "apiPair" or how == "layer" then
+                Bridge.RingGlow(surface, true, paint)
             else
                 local w, h
                 if frame then w, h = frame:GetWidth(), frame:GetHeight() end
-                local size, thick = Bridge.GlowShape(target, w, h, opts.style)
+                local size, thick = Bridge.GlowShape(surface, w, h, opts.style)
                 local o = { style = opts.style, r = c and c[1], g = c and c[2], b = c and c[3], size = size, thick = thick,
                     pair = pair }
                 if how == "paced" then
@@ -379,11 +402,19 @@ if type(API) == "table" then
                     elseif c then hr, hg, hb = c[1], c[2], c[3] else hr, hg, hb = API.Accent() end
                     o.halo = { piece = frame, hr, hg, hb }
                     Bridge.PacedGlow(target, true, o, Bridge.Breath())
+                elseif how == "dimLights" then
+                    if opts.style == "breathe" and not opts.ready then
+                        local mid = pair and Bridge.PairMid(pair) or c or { API.Accent() }
+                        o.halo = { piece = frame, mid[1], mid[2], mid[3] }
+                        Bridge.PacedGlow(surface, true, o, Bridge.Breath())
+                    else
+                        Bridge.PacedGlow(surface, true, o)
+                    end
                 elseif how == "pair" then
                     Bridge.PacedGlow(target, true, o)
                 else API.GlowAround(target, true, o) end
             end
-            glowing[target] = { how = how, frame = frame, line = opts.line }
+            glowing[target] = { how = how, frame = frame, line = opts.line, surface = surface }
         end,
         clear = glowClear,
         shown = function(target) return glowing[target] and target or nil end,
