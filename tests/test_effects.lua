@@ -437,18 +437,18 @@ T.test("effects: Daylight UI's SetGlow inside initializeFrame trips on the secre
     T.truthy(#list > 0)
     T.eq(stub.initSecretErrors, #list, "one secret test per button")
     local err = tostring(stub.errors[1])
-    T.truthy(err:find("CdmEffects.lua:438", 1, true), err)
+    T.truthy(err:find("CdmEffects.lua:330", 1, true), err)
     T.truthy(err:find("boolean test on a secret boolean value", 1, true), err)
     T.falsy(stub.InitializingAura(list[1]), "out of initializeFrame once the client is done")
 end)
 
-T.test("effects: the ring is Daylight UI's art, measures and loop, sized from the holder", function()
+T.test("effects: the ring is the game's spell alert loop, at Daylight UI's reach, sized from the holder", function()
     local _, ns, AB, key = procWorld({ holder = true, rule = RED })
     local Fx = AB.CdmEffects
     local h = AB.CdmAuras.Frame(key)
     local btn = buttons(AB, key)[1]
     local r = ns.Effects.Ring(btn)
-    T.eq(r.tex:GetAtlas(), Fx.GLOW_ATLAS, "the game's proc loop, by Daylight UI's name")
+    T.eq(r.tex:GetAtlas(), "UI-HUD-ActionBar-Proc-Loop-Flipbook", "the game's proc loop (ActionButtonSpellAlerts.xml)")
     T.truthy(r.tex:IsDesaturated(), "gray, so the color tints true")
     local pad = h.size * Fx.GLOW_PAD
     local p1, rel1, _, x1, y1 = r.frame:GetPoint(1)
@@ -471,12 +471,12 @@ T.test("effects: a ring with no color takes the accent as Daylight UI paints it"
     noErrors()
 end)
 
-T.test("effects: the Bridge gives no ring art when one of Daylight UI's measures is gone", function()
+T.test("effects: the Bridge gives no ring art when Daylight UI's reach is gone", function()
     local _, ns, AB = procWorld()
     local art = ns.Bridge.RingArt()
-    T.eq(art.atlas, AB.CdmEffects.GLOW_ATLAS); T.eq(art.pad, AB.CdmEffects.GLOW_PAD)
-    T.eq(art.rows, AB.CdmEffects.GLOW_ROWS); T.eq(art.columns, AB.CdmEffects.GLOW_COLUMNS)
-    T.eq(art.frames, AB.CdmEffects.GLOW_FRAMES); T.eq(art.loop, AB.CdmEffects.GLOW_LOOP)
+    T.eq(art.atlas, "UI-HUD-ActionBar-Proc-Loop-Flipbook"); T.eq(art.pad, AB.CdmEffects.GLOW_PAD)
+    T.eq(art.rows, 6); T.eq(art.columns, 5)
+    T.eq(art.frames, 30); T.eq(art.loop, 1, "ActionButtonSpellAlerts.xml")
     local was = AB.CdmEffects.GLOW_PAD
     AB.CdmEffects.GLOW_PAD = nil
     T.isnil(ns.Bridge.RingArt())
@@ -1428,7 +1428,7 @@ T.test("glow style: motion off keeps the ring, by Daylight UI's own rule", funct
     _G.DaylightUI.DB.General().motion = false
     AB.CdmEffects.UpdateAll()
     pass(AB)
-    T.eq(styleOf(AB, k.rend), "ring")
+    T.eq(styleOf(AB, k.rend), "march", "Daylight UI's ring, its marching band")
     noErrors()
 end)
 
@@ -1501,7 +1501,7 @@ T.test("glow style: a holder's glow takes its moment's style, lit in the pass th
     noErrors()
     -- With no style of its own, Daylight UI's ring, as before.
     local _, _, AB2, key2, styleOf2 = shoutWorld(nil)
-    T.eq(styleOf2(AB2, AB2.CdmAuras.Frame(key2)), "ring")
+    T.eq(styleOf2(AB2, AB2.CdmAuras.Frame(key2)), "march", "Daylight UI's ring, its marching band")
     noErrors()
 end)
 

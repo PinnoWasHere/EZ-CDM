@@ -88,11 +88,6 @@ Bridge.NEEDS = {
     "DaylightUI.Pixel.Px",
     -- Effects: the up glow EZ-CDM builds inside a holder's client aura buttons
     "ActionBars.CdmEffects.MakeSlide",
-    "ActionBars.CdmEffects.GLOW_ATLAS",
-    "ActionBars.CdmEffects.GLOW_ROWS",
-    "ActionBars.CdmEffects.GLOW_COLUMNS",
-    "ActionBars.CdmEffects.GLOW_FRAMES",
-    "ActionBars.CdmEffects.GLOW_LOOP",
     "ActionBars.CdmEffects.GLOW_PAD",
     "DaylightUI.Style.PaintAccent",
     "ActionBars.CdmAuras.Frame",
@@ -237,6 +232,9 @@ Bridge.OPTIONAL = {
     -- card does; the menu calls its opts.onHover (Options/Widgets.lua). Without it, a
     -- sound plays only once picked.
     "DaylightUI.Sound.AlertHover",
+    -- Daylight UI 2.5.3's glow shapes (Brackets, Ticks, Ripple, Band, Chase, Dashes),
+    -- drawn as its own Cooldown Manager draws them. Without it, no shapes.
+    "DaylightUI.Widgets.SIGNALS",
 }
 
 -- The table a root name stands for, or nil.
@@ -1065,22 +1063,18 @@ function Bridge.Note(key, title, text, okay)
     return true
 end
 
--- Daylight UI's ring glow, the game's proc loop it draws (CdmEffects.lua:193-198):
--- { atlas, rows, columns, frames, loop = seconds per turn, pad = how far it
--- reaches past each edge, as a share of the item's short side }. nil when any is gone.
+-- The game's own spell alert ring (ActionButtonSpellAlerts.xml: its loop atlas and
+-- flipbook), drawn inside a holder's client aura buttons: { atlas, rows, columns,
+-- frames, loop = seconds per turn, pad = how far it reaches past each edge, as a
+-- share of the item's short side (Daylight UI's GLOW_PAD) }. Workaround: Daylight UI's
+-- own ring runs on an OnUpdate, which a client button's shown animation can't play
+-- (docs/tasks/client-ring.md).
+Bridge.RING_ART = { atlas = "UI-HUD-ActionBar-Proc-Loop-Flipbook", rows = 6, columns = 5, frames = 30, loop = 1 }
 function Bridge.RingArt()
-    local art = {
-        atlas = Bridge.Resolve("ActionBars.CdmEffects.GLOW_ATLAS"),
-        rows = Bridge.Resolve("ActionBars.CdmEffects.GLOW_ROWS"),
-        columns = Bridge.Resolve("ActionBars.CdmEffects.GLOW_COLUMNS"),
-        frames = Bridge.Resolve("ActionBars.CdmEffects.GLOW_FRAMES"),
-        loop = Bridge.Resolve("ActionBars.CdmEffects.GLOW_LOOP"),
-        pad = Bridge.Resolve("ActionBars.CdmEffects.GLOW_PAD"),
-    }
-    if type(art.atlas) ~= "string" then return nil end
-    for _, k in ipairs({ "rows", "columns", "frames", "loop", "pad" }) do
-        if type(art[k]) ~= "number" then return nil end
-    end
+    local pad = Bridge.Resolve("ActionBars.CdmEffects.GLOW_PAD")
+    if type(pad) ~= "number" then return nil end
+    local art = { pad = pad }
+    for k, v in pairs(Bridge.RING_ART) do art[k] = v end
     return art
 end
 
@@ -1522,10 +1516,15 @@ function Bridge.PacedGlow(frame, on, opts, lap)
     elseif num(opts.r) and num(opts.g) and num(opts.b) then
         c = { opts.r, opts.g, opts.b }
     end
-    glow(host, on ~= false, {
-        style = opts.style, frame = frame, parent = frame, layer = "OVERLAY", sub = 7,
-        inset = 0, thick = num(opts.thick) or px(frame, 2), size = num(opts.size), lo = c, hi = hi,
-    })
+    if Bridge.IsShape(opts.style) then
+        glow(host, on ~= false, { style = opts.style, frame = frame, parent = frame, layer = "OVERLAY", sub = 7,
+            lo = c, hi = hi })
+    else
+        glow(host, on ~= false, {
+            style = opts.style, frame = frame, parent = frame, layer = "OVERLAY", sub = 7,
+            inset = 0, thick = num(opts.thick) or px(frame, 2), size = num(opts.size), lo = c, hi = hi,
+        })
+    end
     host.ezLap = num(lap)
     local d = host.glowDriver
     local halo = type(opts.halo) == "table" and opts.halo or nil
@@ -1565,6 +1564,13 @@ end
 -- Whether Daylight UI's Cooldown Manager draws a glow style as its ring: Ring itself,
 -- a style that isn't loaded, or motion off (CdmEffects.GlowStyle).
 local asStyle = {}
+-- Whether a style is one of Daylight UI 2.5.3's shapes (Widgets.SIGNALS). A shape
+-- brings its own sizes, so it is drawn with none (CdmEffects styleGlow).
+function Bridge.IsShape(style)
+    local sig = Bridge.Resolve("DaylightUI.Widgets.SIGNALS")
+    return type(style) == "string" and type(sig) == "table" and sig[style] ~= nil
+end
+
 function Bridge.IsRing(style)
     if style == nil or style == "ring" then return true end
     local opts = asStyle[style]

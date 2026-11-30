@@ -1469,8 +1469,8 @@ T.test("drawer style: each glow line has its own style word, written live", func
     T.eq(optionsText(Drawer, 1), "Style: " .. breathe .. " \194\183 Color: #FFD100 \194\183 Brightness: 100%", "the spell's style, by name")
     wordOf(Drawer, 1, "style"):Click()
     T.eq(DUI.Widgets.menuOwner, wordOf(Drawer, 1, "style"), "Daylight UI's menu, under its Options value")
-    local want = { "ring" }
-    for _, st in ipairs(DUI.API.GlowStyles()) do
+    local want = {}
+    for _, st in ipairs(ns.Bridge.GlowStyles()) do
         if not ns.Bridge.GLOW_MOVED[st.key] then want[#want + 1] = st.key end
     end
     T.eq(keysText(strip(Drawer).keys), keysText(want), "the styles EZ-CDM offers, nothing else")

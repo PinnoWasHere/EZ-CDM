@@ -318,7 +318,7 @@ if type(API) == "table" then
         return d
     end
 
-    local LIGHTS = { lights = true, paced = true, pair = true, dimLights = true }
+    local LIGHTS = { lights = true, paced = true, pair = true, dimLights = true, shape = true }
 
     local function lightsOff(surface, how)
         if how == "lights" then API.GlowAround(surface, false) else Bridge.PacedGlow(surface, false) end
@@ -374,6 +374,8 @@ if type(API) == "table" then
             local ring = Bridge.IsRing(opts.style)
             local how = ring and (frame and API.Attach(frame) == target and "api" or "layer")
                 or (opts.style == "breathe" and not opts.ready and "paced" or "lights")
+            -- A 2.5.3 shape goes where Daylight UI draws it; API.GlowAround takes lights only.
+            if how == "lights" and Bridge.IsShape(opts.style) then how = "shape" end
             local bright = type(opts.bright) == "number" and opts.bright < 1 and opts.bright or nil
             if (pair or bright) and how == "api" then how = "apiPair"
             elseif bright and how ~= "layer" then how = "dimLights"
@@ -410,7 +412,7 @@ if type(API) == "table" then
                     else
                         Bridge.PacedGlow(surface, true, o)
                     end
-                elseif how == "pair" then
+                elseif how == "pair" or how == "shape" then
                     Bridge.PacedGlow(target, true, o)
                 else API.GlowAround(target, true, o) end
             end

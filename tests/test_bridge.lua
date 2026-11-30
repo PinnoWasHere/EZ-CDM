@@ -266,9 +266,16 @@ T.test("bridge reads: look keys, their fallbacks and the card's glow styles", fu
     local styles = B.GlowStyles()
     T.eq(styles[1].key, "ring", "Ring first, Daylight UI's default")
     local api = DUI.API.GlowStyles()
-    T.eq(#styles, #api + 1, "then API.GlowStyles()")
+    -- Then Daylight UI 2.5.3's shapes (Widgets.SIGNALS), then API.GlowStyles().
+    local shapes = 0
+    for i = 2, #styles do
+        if DUI.Widgets.SIGNALS[styles[i].key] then shapes = shapes + 1 end
+    end
+    T.eq(shapes, 6, "the six shapes")
+    T.eq(#styles, 1 + shapes + #api, "then API.GlowStyles()")
     for i, st in ipairs(api) do
-        T.eq(styles[i + 1].key, st.key); T.eq(styles[i + 1].label, st.label, "Daylight UI's own label")
+        local s = styles[1 + shapes + i]
+        T.eq(s.key, st.key); T.eq(s.label, st.label, "Daylight UI's own label")
     end
     noErrors()
 end)
@@ -678,9 +685,10 @@ T.test("bridge: the up glow's internals (Effects): who draws a piece, restrictio
     stub.LeaveCombat(); stub.RunTimers()
     T.eq(ran, 11, "once after, the later call with the same key in place")
     local art = B.RingArt()
-    T.truthy(art, "Daylight UI's ring art and measures")
-    T.eq(art.atlas, AB.CdmEffects.GLOW_ATLAS)
-    T.eq(art.loop, AB.CdmEffects.GLOW_LOOP)
+    T.truthy(art, "the game's spell alert ring, at Daylight UI's reach")
+    T.eq(art.atlas, "UI-HUD-ActionBar-Proc-Loop-Flipbook")
+    T.eq(art.loop, 1)
+    T.eq(art.pad, AB.CdmEffects.GLOW_PAD)
     local tex = CreateFrame("Frame", nil, UIParent):CreateTexture()
     B.PaintAccent(tex)
     T.truthy(tex.__vertex ~= nil or tex.__gradient ~= nil, "painted in the accent")
