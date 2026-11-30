@@ -1958,6 +1958,11 @@ Grammar.WORDING = {
     },
     -- What's New, newest first, from CHANGELOG.md.
     news = {
+        { version = "2.0.3", lines = {
+            "Works with Daylight UI 2.5.3 again.",
+            "Glows take its new shapes: Brackets, Ticks, Ripple, Band, Chase and Dashes.",
+            "A buff's \"while active\" ring in the game's own buttons is the game's own ring.",
+        } },
         { version = "2.0.2", lines = {
             "Water Shield and other buffs of yours glow \"while not active\" again as they drop.",
             "Color reads \"accent\" in your accent, or a pick's hex code in its color.",

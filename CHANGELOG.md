@@ -1,10 +1,11 @@
-# EZ-CDM 2.0.2
+# EZ-CDM 2.0.3
 
-Your own buffs glow again when they drop, and colors read as what they are.
+EZ-CDM works with Daylight UI 2.5.3 and its new glows.
 
 ## Changed
-- Drawer: A line's Color reads "accent" in your accent color, and a picked color shows as its hex code in that color
+- Glows take Daylight UI 2.5.3's new shapes: Brackets, Ticks, Ripple, Band, Chase and Dashes
+- A glow's color follows the color pick on Daylight UI's card (Accent, Solid or Gradient), so the color you pick in EZ-CDM is the color you see
+- "While active" glows on buffs shown in the game's own buttons use the game's own spell alert ring, not Daylight UI's new ring. The drawer says so on that line
 
 ## Fixed
-- A buff of your own with a fall-off line, such as Water Shield, glows "while not active" again as soon as it drops, not only after its full length
-- Drawer: The color picker opens in front of the drawer, so you can click it
+- EZ-CDM switched itself off with Daylight UI 2.5.3. It runs again
