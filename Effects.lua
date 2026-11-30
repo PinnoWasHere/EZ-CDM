@@ -285,6 +285,8 @@ local function daylightGlow(g, p, key, v)
     elseif ok and not isRGB(v) and p.upGlowColor ~= nil and Bridge.GlowResets() then
         ok = Bridge.SetSpellValue(g, key, "upGlowColor", nil)
     end
+    local mode = ok and Bridge.GlowModeFor(p, "upGlow", isRGB(v) and v or nil)
+    if mode then ok = Bridge.SetSpellValue(g, key, "upGlowMode", mode) end
     return ok
 end
 

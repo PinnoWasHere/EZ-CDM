@@ -40,6 +40,7 @@ Bridge.NEEDS = {
     "ActionBars.CdmData.PieceLook",
     "ActionBars.CdmCard.Fallback",
     "ActionBars.CdmCard.ROWS",
+    "ActionBars.CdmEffects.GlowMode",
     -- Writes
     "ActionBars.CdmData.Ensure",
     "ActionBars.CdmData.SetSpellValue",
@@ -455,6 +456,33 @@ function Bridge.Entry(key) return call("ActionBars.CdmOwn.Entry", key) end
 function Bridge.SpellOf(key) return call("ActionBars.CdmOwn.SpellOf", key) end
 -- A piece's option, or its default.
 function Bridge.Option(piece, field) return call("ActionBars.CdmEffects.Get", piece, field) end
+
+-- A glow's color pick ("readyGlow"...): "accent", "solid" or "gradient". Daylight UI
+-- paints a saved color only under "solid". Nil before Daylight UI 2.5.2, which
+-- painted any saved color.
+function Bridge.GlowMode(piece, glow) return call("ActionBars.CdmEffects.GlowMode", piece, glow) end
+
+-- The color a glow paints, {r,g,b}, or nil for the accent or a gradient.
+function Bridge.GlowColor(piece, glow)
+    local c = Bridge.Option(piece, glow .. "Color")
+    if type(c) ~= "table" then return nil end
+    local mode = Bridge.GlowMode(piece, glow)
+    if mode ~= nil and mode ~= "solid" then return nil end
+    return c
+end
+
+-- The pick a glow needs so Daylight UI paints it as EZ-CDM asks, or nil when it
+-- already does or has no pick. A color needs "solid". No color needs "accent",
+-- except that a gradient picked on the card is kept, since a line can't name one.
+-- An unset pick follows the color already, so it stays unset.
+function Bridge.GlowModeFor(piece, glow, color)
+    if type(piece) ~= "table" or piece[glow .. "Mode"] == nil then return nil end
+    local cur = Bridge.GlowMode(piece, glow)
+    if cur == nil then return nil end
+    local want = color ~= nil and "solid" or (cur == "gradient" and "gradient" or "accent")
+    if cur == want then return nil end
+    return want
+end
 
 -- A group option's default, or nil.
 function Bridge.ChainDefault(field)

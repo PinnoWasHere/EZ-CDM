@@ -354,6 +354,12 @@ local function planFor(key, rules, g)
             elseif not same(old, new) then
                 op(3, "set", f, old, new, function() return Bridge.SetSpellValue(g, key, f, new) end)
             end
+            -- Daylight UI paints a lit glow's color only under the matching pick.
+            local mf = glow .. "Mode"
+            local mode = fields[glow] == true and Bridge.GlowModeFor(live, glow, isRGB(new) and new or nil)
+            if mode then
+                op(3, "set", mf, live[mf], mode, function() return Bridge.SetSpellValue(g, key, mf, mode) end)
+            end
         elseif PAINT[f] and new == nil then
             -- The same for the sweep's color, lit whenever the buff is up.
             if old ~= nil then note("accent", Grammar.WORDING.sweepAccent:format(name, colorName(old))) end

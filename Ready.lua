@@ -159,7 +159,7 @@ function Ready.Drawn(key, r)
             if part == "glow" and was == true then
                 local layout = Bridge.Layout()
                 local p = type(layout) == "table" and type(layout.pieces) == "table" and layout.pieces[key] or nil
-                local c = Bridge.Option(p, "readyGlowColor")
+                local c = Bridge.GlowColor(p, "readyGlow")
                 local styles = ns.Effects.Styles(key)
                 local k = { ready = true, daylight = true,
                             value = type(c) == "table" and { c[1], c[2], c[3] } or nil,

@@ -437,7 +437,7 @@ T.test("effects: Daylight UI's SetGlow inside initializeFrame trips on the secre
     T.truthy(#list > 0)
     T.eq(stub.initSecretErrors, #list, "one secret test per button")
     local err = tostring(stub.errors[1])
-    T.truthy(err:find("CdmEffects.lua:397", 1, true), err)
+    T.truthy(err:find("CdmEffects.lua:438", 1, true), err)
     T.truthy(err:find("boolean test on a secret boolean value", 1, true), err)
     T.falsy(stub.InitializingAura(list[1]), "out of initializeFrame once the client is done")
 end)
@@ -681,6 +681,23 @@ T.test("effects face: on API 1.14 an accent rule handed back keeps an old glow c
     ns.Effects.MoveBack()
     T.eq(pieceOf(AB, "offhand").upGlow, true)
     T.deq(pieceOf(AB, "offhand").upGlowColor, BLUE, "Daylight UI's setter takes no nil before 1.15")
+    noErrors()
+end)
+
+T.test("effects face: a rule handed back sets the card's color pick to match (Daylight UI 2.5.2)", function()
+    local _, ns, AB = weaponWorld()
+    local D = AB.CdmData
+    local set, profile = D.Ensure(1), ns.Bridge.SavedProfile(1)
+    D.SetSpellValue(set, "mainhand", "upGlowMode", "accent")
+    D.SetSpellValue(set, "offhand", "upGlowMode", "solid")
+    EZCDMDB.upGlow = { [profile] = { mainhand = RED, offhand = true } }
+    ns.Effects.MoveBack()
+    local Fx = AB.CdmEffects
+    T.eq(pieceOf(AB, "mainhand").upGlowMode, "solid")
+    T.deq(Fx.GlowPaint(pieceOf(AB, "mainhand"), "upGlowColor"), RED, "Daylight UI paints the rule's red")
+    T.eq(pieceOf(AB, "offhand").upGlowMode, "accent")
+    T.isnil(Fx.GlowPaint(pieceOf(AB, "offhand"), "upGlowColor"), "the accent")
+    T.deq(ns.Draft.Rules("mainhand").lines, { L("up", "glow", RED) }, "the same line")
     noErrors()
 end)
 

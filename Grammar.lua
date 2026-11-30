@@ -1611,7 +1611,8 @@ function Grammar.Decompile(fields, kind)
                     end
                 elseif v ~= nil and v == entry.value and v ~= spellDefault(entry.field) then
                     line = { moment = m, action = a }
-                    if entry.color and isRGB(fields[entry.color]) then line.value = copyRGB(fields[entry.color]) end
+                    local c = entry.color and Bridge.GlowColor(fields, entry.field)
+                    if isRGB(c) then line.value = copyRGB(c) end
                     if entry.alpha and not alphaTaken and fields.cdAlpha ~= nil
                         and fields.cdAlpha ~= spellDefault("cdAlpha") then
                         line.value, alphaTaken = fields.cdAlpha, true

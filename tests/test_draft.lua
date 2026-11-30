@@ -201,6 +201,52 @@ T.test("draft write: on API 1.14 a glow color back to the accent can't be writte
     noErrors()
 end)
 
+-- Daylight UI 2.5.2's color pick: a saved color paints only under Solid.
+local function paints(key, glow) return stub.actionbars.CdmEffects.GlowPaint(pieceOf(key), glow .. "Color") end
+
+T.test("draft glow pick: a color over a card's Accent pick writes Solid, so the color shows", function()
+    local _, _, Draft, AB, k, set = layoutWorld()
+    AB.CdmData.SetSpellValue(set, k.clap, "readyGlowMode", "accent")
+    T.isnil(paints(k.clap, "readyGlow"), "the card's Accent hides the saved gold")
+    T.deq(Draft.Rules(k.clap).lines[1], L("ready", "glow"), "reads as the accent it paints")
+    local ok, report = Draft.Write(k.clap, { lines = { L("ready", "glow", BLUE), L("cooldown", "fade") }, style = "comet" })
+    T.eq(ok, true, tostring(report))
+    T.eq(landed(report), "set:readyGlowColor,set:readyGlowMode")
+    T.eq(pieceOf(k.clap).readyGlowMode, "solid")
+    T.deq(paints(k.clap, "readyGlow"), BLUE, "Daylight UI paints the blue")
+    T.deq(Draft.Rules(k.clap).lines[1], L("ready", "glow", BLUE))
+    T.eq(#select(2, Draft.Write(k.clap, Draft.Rules(k.clap))).changed, 0, "a second write writes nothing")
+    noErrors()
+end)
+
+T.test("draft glow pick: back to the accent over Solid writes Accent", function()
+    local _, _, Draft, AB, k, set = layoutWorld()
+    AB.CdmData.SetSpellValue(set, k.clap, "readyGlowMode", "solid")
+    local ok, report = Draft.Write(k.clap, { lines = { L("ready", "glow"), L("cooldown", "fade") }, style = "comet" })
+    T.eq(ok, true, tostring(report))
+    T.eq(landed(report), "clear:readyGlowColor,set:readyGlowMode")
+    T.eq(pieceOf(k.clap).readyGlowMode, "accent")
+    T.isnil(paints(k.clap, "readyGlow"), "the accent, a gradient accent included")
+    noErrors()
+end)
+
+T.test("draft glow pick: a card's Gradient stays under a plain glow line, and a color replaces it", function()
+    local _, _, Draft, AB, k, set = layoutWorld()
+    AB.CdmData.SetSpellValue(set, k.clap, "readyGlowColor", nil)
+    AB.CdmData.SetSpellValue(set, k.clap, "readyGlowMode", "gradient")
+    AB.CdmData.SetSpellValue(set, k.clap, "readyGlowGradient", { lo = { 1, 0, 0 }, hi = { 0, 0, 1 } })
+    local rules = Draft.Rules(k.clap)
+    T.deq(rules.lines[1], L("ready", "glow"), "a gradient reads as a plain glow")
+    local before = db()
+    T.eq(#select(2, Draft.Write(k.clap, rules)).changed, 0, "writing it back keeps the gradient")
+    T.eq(db(), before)
+    local ok, report = Draft.Write(k.clap, { lines = { L("ready", "glow", BLUE), L("cooldown", "fade") }, style = "comet" })
+    T.eq(ok, true, tostring(report))
+    T.eq(pieceOf(k.clap).readyGlowMode, "solid")
+    T.deq(paints(k.clap, "readyGlow"), BLUE)
+    noErrors()
+end)
+
 -- ---------------------------------------------------------------------
 -- Refusals
 -- ---------------------------------------------------------------------
