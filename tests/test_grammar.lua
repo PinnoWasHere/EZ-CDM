@@ -118,7 +118,7 @@ local function validSpell(spec, v, B)
         return false
     end
     if spec.sound then return (B.SoundChoices())[v] ~= nil end
-    if spec.glow then return v == "ring" or _G.DaylightUI.Motion.GLOW_STYLES[v] ~= nil end
+    if spec.glow then return v == "ring" or _G.DaylightUI.Widgets.SIGNALS[v] ~= nil or _G.DaylightUI.Motion.GLOW_STYLES[v] ~= nil end
     if spec.min then return type(v) == "number" and v >= spec.min and v <= spec.max end
     return false
 end

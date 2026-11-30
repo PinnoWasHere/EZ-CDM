@@ -88,12 +88,12 @@ T.test("glow styles offer: Ring, Circling, Breathing, Twinkle; no Shine, no Come
     T.deq(B.GLOW_MOVED, { comet = "circle", shine = "ring" }, "owner, 2026-11-25")
     local keys = {}
     for _, st in ipairs(B.OfferedStyles()) do keys[#keys + 1] = st.key end
-    local want = { "ring" }
-    for _, st in ipairs(DUI.API.GlowStyles()) do
+    local want = {}
+    for _, st in ipairs(B.GlowStyles()) do
         if not B.GLOW_MOVED[st.key] then want[#want + 1] = st.key end
     end
     T.eq(table.concat(keys, " "), table.concat(want, " "), "the card's order, less the dropped")
-    T.eq(table.concat(keys, " "), "ring circle breathe twinkle")
+    T.eq(table.concat(keys, " "), "ring bracket tap ripple band chase dash circle breathe twinkle", "the shapes 2.5.3 added, all of them")
     -- The card still knows them, so a piece's own Daylight UI style keeps its name.
     T.eq(ns.Grammar.StyleName("comet"), "Comet")
     T.eq(ns.Grammar.StyleName("shine"), "Shine")

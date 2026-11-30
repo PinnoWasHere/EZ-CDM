@@ -1869,7 +1869,9 @@ Grammar.WORDING = {
     default = "Daylight already does this.",
     -- Under "While it's active, glow" on a piece EZ-CDM draws that glow for, and
     -- while the client won't take that glow until a /reload (Effects.Pending).
-    ezGlow = "Ring style; drawn by EZ so it works in combat.",
+    -- Inside the game's own aura buttons EZ-CDM draws the game's spell alert ring, not
+    -- Daylight UI's (Bridge.RingArt), and says so.
+    ezGlow = "The game's own spell alert ring; drawn by EZ so it works in combat.",
     ezGlowReload = "It lights after a /reload. EZ asks for one as the editor closes.",
     -- The question as the editor closes with such a glow waiting (Effects.AskReload),
     -- and its buttons where the game has no words of its own (RELOADUI, LATER).

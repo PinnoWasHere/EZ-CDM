@@ -617,6 +617,26 @@ T.test("looks glow: an EZ-CDM glow line runs API.GlowAround in its own style and
     noErrors()
 end)
 
+T.test("looks glow: a 2.5.3 shape (Brackets) draws as Daylight UI draws it, not as Circling", function()
+    local DUI, ns, _, key = world({ { moment = "unusable", action = "glow", value = GOLD, style = "bracket" } })
+    T.truthy(DUI.Widgets.SIGNALS.bracket, "Daylight UI 2.5.3 has Brackets")
+    local asked = {}
+    local keep = DUI.Widgets.GlowAround
+    DUI.Widgets.GlowAround = function(host, on, opts)
+        if on then asked[#asked + 1] = opts end
+        return keep(host, on, opts)
+    end
+    block()
+    DUI.Widgets.GlowAround = keep
+    local o = asked[#asked]
+    T.truthy(o, "Daylight UI's glow lit")
+    T.eq(o.style, "bracket", "Brackets, not Circling")
+    T.deq(o.lo, GOLD, "the line's color")
+    T.isnil(o.thick, "a shape brings its own sizes, as CdmEffects draws it")
+    T.eq(ns.Conditions.Rule(key).notUsable.glow.style, "bracket")
+    noErrors()
+end)
+
 -- ---------------------------------------------------------------------
 -- Flash again and again (1.3.0, docs/tasks/r130-looks.md)
 -- ---------------------------------------------------------------------

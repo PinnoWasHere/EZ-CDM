@@ -299,7 +299,7 @@ if type(API) == "table" then
     local going = setmetatable({}, { __mode = "k" })
 
     local function lightsOff(target, how)
-        if how == "paced" then Bridge.PacedGlow(target, false) else API.GlowAround(target, false) end
+        if how == "paced" or how == "shape" then Bridge.PacedGlow(target, false) else API.GlowAround(target, false) end
     end
 
     local function goneNow(target)
@@ -312,7 +312,7 @@ if type(API) == "table" then
         local was = glowing[target]
         if not was then return end
         glowing[target] = nil
-        if was.how == "lights" or was.how == "paced" then
+        if was.how == "lights" or was.how == "paced" or was.how == "shape" then
             if now then return lightsOff(target, was.how) end
             going[target] = going[target] or {}
             going[target][was.how] = true
@@ -350,6 +350,8 @@ if type(API) == "table" then
             local ring = Bridge.IsRing(opts.style)
             local how = ring and (frame and API.Attach(frame) == target and "api" or "layer")
                 or (opts.style == "breathe" and not opts.ready and "paced" or "lights")
+            -- A 2.5.3 shape goes where Daylight UI draws it; API.GlowAround takes lights only.
+            if how == "lights" and Bridge.IsShape(opts.style) then how = "shape" end
             local was = glowing[target]
             if was and was.how ~= how then glowOff(target) end
             if going[target] then going[target][how] = nil end
@@ -367,6 +369,8 @@ if type(API) == "table" then
                     if c then hr, hg, hb = c[1], c[2], c[3] else hr, hg, hb = API.Accent() end
                     o.halo = { piece = frame, hr, hg, hb }
                     Bridge.PacedGlow(target, true, o, Bridge.Breath())
+                elseif how == "shape" then
+                    Bridge.PacedGlow(target, true, o)
                 else API.GlowAround(target, true, o) end
             end
             glowing[target] = { how = how, frame = frame, line = opts.line }
