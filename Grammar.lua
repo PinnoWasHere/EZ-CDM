@@ -1958,6 +1958,11 @@ Grammar.WORDING = {
     },
     -- What's New, newest first, from CHANGELOG.md.
     news = {
+        { version = "2.1.0", lines = {
+            "Any glow can glow in a gradient between two colors: pick Gradient under its Color.",
+            "A glow can glow softer: set its brightness from 10 to 100%.",
+            "Each glow line's Style shows the style it uses.",
+        } },
         { version = "2.0.3", lines = {
             "Works with Daylight UI 2.5.3 again.",
             "Glows take its new shapes: Brackets, Ticks, Ripple, Band, Chase and Dashes.",
