@@ -141,7 +141,7 @@ local CARD_OTHER = {
     missingGlowColor = true, cdAlpha = true, lowAt = true, lowColor = true,
 }
 local LEFT = {
-    activeGlow = true, totemTrack = true, buffTotemTrack = true,
+    glow = true, activeGlow = true, totemTrack = true, buffTotemTrack = true,
     size = true, ["chain.size"] = true, width = true, height = true, ["chain.width"] = true, ["chain.height"] = true,
     reverse = true, shieldAmount = true, fillBy = true,
     cdNumbers = true, cdSize = true, cdColor = true, countSize = true, countColor = true, countSpot = true,
@@ -162,7 +162,7 @@ local ALWAYS_ROWS = { "onReady", "onCd", "onUnusable", "onShort" }
 
 -- The departures test_grammar names.
 SW.DEPARTURES = {
-    missing = "missing glow (CdmCard.lua:285-294, 704)",
+    missing = "missing glow (CdmCard.lua:285-294, 708)",
     recast = "recast glow on a spell you never cast (CdmCard.lua:422-424)",
     untimed = "recast glow on an aura that never falls off (CdmCard.lua:422-424)",
     untimedEnds = "wears-off sound on an aura that is only on or off",
@@ -702,6 +702,9 @@ function SW.Run(c, variant, opts)
                 if kind.proc and not kind.custom then
                     local onPet = (AB.CdmCustom.ON_PET or {})[B.SpellOf(p.key)]
                     local n = onPet and "petProcs" or "procs"
+                    -- A talent whose buff the game's item can't see (Improved
+                    -- Stormstrike) is Daylight UI's to draw in every variant.
+                    if not onPet and AB.CdmAuras.Unseen and AB.CdmAuras.Unseen(p.key) then n = "unseenProcs" end
                     res.counts[n] = (res.counts[n] or 0) + 1
                 end
                 if kind.cast == false then res.counts.neverCast = (res.counts.neverCast or 0) + 1 end
@@ -1079,7 +1082,8 @@ function SW.Tests(group)
                 else
                     T.truthy((n.rings or 0) >= 20, "rings in the client's buttons: " .. tostring(n.rings))
                 end
-                -- A talent's proc is the game's item to draw while its buff rows show, and
+                -- A talent's proc is the game's item to draw while its buff rows show
+                -- (one it can't see is counted apart, as unseenProcs), and
                 -- a group buff or weapon enchant is no proc of yours, so only hidden has
                 -- one. A spell added by ID that you never cast is Daylight UI's own piece.
                 -- A buff Daylight UI watches on your pet (Frenzy) sits in the client's pet

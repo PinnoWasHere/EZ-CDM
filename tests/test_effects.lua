@@ -8,6 +8,8 @@ local CW = require("cdmworld")
 
 -- Improved Stormstrike: the talent, its buff, and its row in Tracked Buffs.
 local STORMBUFF, STORMBUFF_AURA = 1223031, 1238931
+-- Rend in Essential cooldowns: a piece the game's own item draws, with an up state.
+local REND, ESSENTIAL = 772, 0
 local BUFFS = 2
 local RED, BLUE = { 1, 0, 0 }, { 0.2, 0.4, 1 }
 
@@ -21,6 +23,10 @@ local function L(moment, action, value) return { moment = moment, action = actio
 
 -- A shaman with Improved Stormstrike placed as an icon. opts:
 --   holder   the game's buff viewers hidden, so Daylight UI's aura icon holder draws it
+--   game     a warrior's Rend in its place, which the game's item draws. Daylight
+--            UI draws Improved Stormstrike itself, the game's item never seeing its buff
+--            (CdmRows sleepRow)
+--   shape    the piece's shape, "icon" when left out
 --   rule     EZ-CDM's up glow saved for it before the holder is made (as after a /reload)
 --   combat   the holder is made in a fight
 --   seen     fn(ns) right after EZ-CDM loads, before login
@@ -31,6 +37,13 @@ local function procWorld(opts)
     local slide
     local DUI, ns = stub.LoadPlugin({ actionbars = true, login = false, before = function()
         if opts.saved then EZCDMDB = opts.saved end
+        if opts.game then
+            stub.SetUnits({ player = { name = "Me", class = "WARRIOR", friend = true },
+                            target = { name = "Boar", reaction = 2 } })
+            CW.Install({ with = REND, known = { REND }, showAll = true })
+            stub.spells[REND] = { name = "Rend" }
+            return
+        end
         stub.SetUnits({ player = { name = "Me", class = "SHAMAN", friend = true },
                         target = { name = "Boar", reaction = 2 } })
         CW.Install({ with = STORMBUFF, known = { STORMBUFF }, showAll = true })
@@ -45,15 +58,17 @@ local function procWorld(opts)
     DUI.Fade.SkipIntro()
     stub.RunTimers()
     local AB = stub.actionbars
-    local key = CW.ID(STORMBUFF, BUFFS)
-    AB.CdmData.AddPiece(AB.CdmData.Ensure(1), key, "icon", 0, 0)
-    AB.CdmData.Changed(); AB.CdmRows.Refresh(); stub.RunTimers()
+    local key = opts.game and CW.ID(REND, ESSENTIAL) or CW.ID(STORMBUFF, BUFFS)
+    -- Daylight UI's holder draws it from the first pass (CdmRows sleepRow), so the
+    -- rule is saved before the piece is placed, as after a /reload.
     if opts.rule then
         local profile = ns.Bridge.SavedProfile(1)
         EZCDMDB = EZCDMDB or {}
         EZCDMDB.upGlow = { [profile] = { [key] = opts.rule } }
     end
     if opts.combat then stub.EnterCombat() end
+    AB.CdmData.AddPiece(AB.CdmData.Ensure(1), key, opts.shape or "icon", 0, 0)
+    AB.CdmData.Changed(); AB.CdmRows.Refresh(); stub.RunTimers()
     if opts.holder then
         CW.Setting("BuffIconCooldownViewer", "VisibleSetting", Enum.CooldownViewerVisibleSetting.Hidden)
         CW.Setting("BuffBarCooldownViewer", "VisibleSetting", Enum.CooldownViewerVisibleSetting.Hidden)
@@ -112,10 +127,8 @@ T.test("effects: the .toc loads Daylight UI's action bars first, and Effects bef
 end)
 
 T.test("effects: an aura bar holder is skipped", function()
-    local _, ns, AB, key = procWorld({ rule = RED })
+    local _, ns, AB, key = procWorld({ rule = RED, shape = "bar" })
     local D = AB.CdmData
-    D.SetSpellValue(D.Ensure(1), key, "shape", "bar")
-    pieceOf(AB, key).shape = "bar"
     CW.Setting("BuffIconCooldownViewer", "VisibleSetting", Enum.CooldownViewerVisibleSetting.Hidden)
     CW.Setting("BuffBarCooldownViewer", "VisibleSetting", Enum.CooldownViewerVisibleSetting.Hidden)
     D.Changed(); AB.CdmRows.Refresh(); stub.RunTimers()
@@ -172,7 +185,7 @@ T.test("effects: in a fight the client shows the ring with the buff, and no EZ-C
 end)
 
 T.test("effects: a game-drawn piece gets no ring; its glow stays Daylight UI's", function()
-    local _, ns, AB, key = procWorld()
+    local _, ns, AB, key = procWorld({ game = true })
     T.eq(AB.CdmRows.DrawnBy(key), "game")
     T.truthy(ns.Draft.Write(key, { lines = { L("up", "glow", RED) } }))
     T.eq(pieceOf(AB, key).upGlow, true, "Daylight UI's upGlow")
@@ -437,7 +450,7 @@ T.test("effects: Daylight UI's SetGlow inside initializeFrame trips on the secre
     T.truthy(#list > 0)
     T.eq(stub.initSecretErrors, #list, "one secret test per button")
     local err = tostring(stub.errors[1])
-    T.truthy(err:find("CdmEffects.lua:330", 1, true), err)
+    T.truthy(err:find("CdmEffects.lua:453", 1, true), err)
     T.truthy(err:find("boolean test on a secret boolean value", 1, true), err)
     T.falsy(stub.InitializingAura(list[1]), "out of initializeFrame once the client is done")
 end)
@@ -514,7 +527,7 @@ T.test("effects rule: a holder piece round-trips through EZCDMDB, Daylight UI's 
 end)
 
 T.test("effects rule: a game piece round-trips through Daylight UI's upGlow", function()
-    local _, ns, AB, key = procWorld()
+    local _, ns, AB, key = procWorld({ game = true })
     local Draft = ns.Draft
     T.truthy(Draft.Write(key, { lines = { L("up", "glow", RED) } }))
     T.eq(pieceOf(AB, key).upGlow, true)
@@ -540,7 +553,7 @@ end)
 
 T.test("effects rule: no piece ever has both glows", function()
     for _, holder in ipairs({ false, true }) do
-        local _, ns, AB, key = procWorld({ holder = holder })
+        local _, ns, AB, key = procWorld({ holder = holder, game = not holder })
         for _, lines in ipairs({ { L("up", "glow", RED) }, { L("up", "glow") }, {}, { L("up", "glow", BLUE) } }) do
             T.truthy(ns.Draft.Write(key, { lines = lines }))
             local daylight = pieceOf(AB, key).upGlow == true
@@ -554,7 +567,7 @@ T.test("effects rule: no piece ever has both glows", function()
 end)
 
 T.test("effects rule: a rule left on a piece the game now draws goes back to Daylight UI", function()
-    local _, ns, AB, key = procWorld({ rule = RED })
+    local _, ns, AB, key = procWorld({ rule = RED, game = true })
     T.eq(AB.CdmRows.DrawnBy(key), "game")
     local rules = ns.Draft.Rules(key)
     T.deq(rules.lines[1], L("up", "glow", RED), "the rule still reads as a line")
@@ -595,7 +608,7 @@ end
 local function refresh(AB) AB.CdmData.Changed(); AB.CdmRows.Refresh(); stub.RunTimers() end
 
 -- A shaman with an enchant on the main hand, the main-hand and off-hand pieces
--- placed. Daylight UI draws a weapon enchant on its own face (CdmAuras.lua:454-460).
+-- placed. Daylight UI draws a weapon enchant on its own face (CdmAuras.lua:479-485).
 -- db = { dui, ez }: the saved variables of an earlier session, as after a /reload.
 local function weaponWorld(db)
     stub.neverSecretAuras = {}
@@ -646,7 +659,7 @@ end)
 
 T.test("effects face: a holder with client buttons says so, and its rule stays EZ-CDM's", function()
     local _, ns, AB, key = procWorld({ holder = true, rule = RED })
-    T.eq(ns.Bridge.ClientButtons(key), true, "client containers (CdmAuras.lua:419)")
+    T.eq(ns.Bridge.ClientButtons(key), true, "client containers (CdmAuras.lua:444)")
     T.truthy(#buttons(AB, key) > 0)
     T.truthy(ns.Effects.Drawn(key))
     refresh(AB)
@@ -1376,7 +1389,7 @@ local function styleWorld(lines, pieceStyle)
 end
 
 -- What each glow frame shows: a light's style, or "ring". Spied on Daylight UI's
--- GlowAround, which lays a light on the glow frame (CdmEffects.lua:373-381).
+-- GlowAround, which lays a light on the glow frame (CdmEffects.lua:496-504).
 function watchStyles(DUI)
     local on = setmetatable({}, { __mode = "k" })
     local keep = DUI.Widgets.GlowAround
@@ -1428,7 +1441,7 @@ T.test("glow style: motion off keeps the ring, by Daylight UI's own rule", funct
     _G.DaylightUI.DB.General().motion = false
     AB.CdmEffects.UpdateAll()
     pass(AB)
-    T.eq(styleOf(AB, k.rend), "march", "Daylight UI's ring, its marching band")
+    T.eq(styleOf(AB, k.rend), "ring", "Daylight UI's ring, the game's proc loop")
     noErrors()
 end)
 
@@ -1501,7 +1514,7 @@ T.test("glow style: a holder's glow takes its moment's style, lit in the pass th
     noErrors()
     -- With no style of its own, Daylight UI's ring, as before.
     local _, _, AB2, key2, styleOf2 = shoutWorld(nil)
-    T.eq(styleOf2(AB2, AB2.CdmAuras.Frame(key2)), "march", "Daylight UI's ring, its marching band")
+    T.eq(styleOf2(AB2, AB2.CdmAuras.Frame(key2)), "ring", "Daylight UI's ring, the game's proc loop")
     noErrors()
 end)
 

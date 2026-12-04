@@ -130,7 +130,7 @@ end)
 
 T.test("bridge: GlowResets is API 1.15 and newer, which takes nil for a glow color", function()
     local DUI, _, B, AB = world()
-    T.eq(DUI.API.minor, 17, "the pinned Daylight UI")
+    T.eq(DUI.API.minor, 22, "the pinned Daylight UI")
     T.truthy(B.GlowResets())
     -- The real setter: nil clears a glow color, and still refuses it for the sweep's.
     local D = AB.CdmData

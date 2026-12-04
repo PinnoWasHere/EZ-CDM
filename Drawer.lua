@@ -73,7 +73,7 @@ Drawer.REFUSED = {
 
 -- API.md's text sizes in px, for a line's height before the client measures one.
 local SIZE_PX = { small = 12, body = 13, head = 15 }
--- Stack:Text's line spacing (Parts.lua:465).
+-- Stack:Text's line spacing (Parts.lua:473).
 local SPACING = 3
 
 local d            -- the drawer, built on the editor's first open
@@ -573,7 +573,7 @@ function Drawer.Press()
     if slot and not overControl() then
         local box = typing()
         if box then box:ClearFocus() end
-        -- look-ok: Daylight UI's menu sound as a press beside it closes it (Options/Widgets.lua:3042)
+        -- look-ok: Daylight UI's menu sound as a press beside it closes it (Options/Widgets.lua:3222)
         if Panel.IsOpen() then Bridge.PlaySound("dismiss") end
         slot = nil
         Drawer.Refresh()

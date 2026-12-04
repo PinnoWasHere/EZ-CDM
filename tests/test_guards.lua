@@ -53,6 +53,8 @@ local SAMPLES = {
     ["mouseisover"] = "if MouseIsOver(f) then",
     ["events-list-remove"] = "tremove(ActionBarButtonEventsFrame.frames, i)",
     ["aura-update-secret"] = "if info.isFullUpdate then",
+    ["tooltip-hook"] = "TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Spell, fn)",
+    ["class-icon-art"] = 'tex:SetAtlas("classicon-warrior")',
 }
 
 T.test("guards: each rule finds the line it bans", function()

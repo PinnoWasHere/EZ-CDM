@@ -26,12 +26,12 @@ EZCDM_Grammar = Grammar
 Grammar.MOMENTS = { "always", "ready", "cooldown", "almost", "blocked", "unusable", "short", "usable", "up", "ends",
                     "missing", "recast" }
 Grammar.ACTIONS = { "show", "fade", "hide", "glow", "gray", "color", "sound", "nosweep", "nogcd", "tint", "flash", "numbers" }
--- What it shows, in the card's order (CdmCard.lua:630-636). Daylight UI's own piece
+-- What it shows, in the card's order (CdmCard.lua:634-640). Daylight UI's own piece
 -- saves "aura" for "buff" (CdmCard.lua:350-360).
 Grammar.SHOWS = { "both", "cooldown", "buff" }
 -- Group words in their canonical order: true turns one on, and where takes
 -- "instance" or "world". false and "any" are Daylight UI's defaults. keep is the
--- group's Slide over turned off (chain collapse = false, CdmCard.lua:720-721).
+-- group's Slide over turned off (chain collapse = false, CdmCard.lua:724-725).
 Grammar.GROUP = { "combat", "target", "group", "mounted", "where", "keep" }
 Grammar.WHERE = { "instance", "world" }
 -- Each group word's chain field, where it isn't the word itself, and the chain
@@ -61,7 +61,7 @@ local function showRule(field)
     }
 end
 
--- moment -> action -> what it sets. Card rows: CdmCard.lua:637-709.
+-- moment -> action -> what it sets. Card rows: CdmCard.lua:641-713.
 --   field, value   one spell option
 --   alpha          the line's value is the fade amount (cdAlpha)
 --   color          the line's value is the glow color (nil = the accent)
@@ -95,7 +95,7 @@ local MAP = {
         glow = { field = "upGlow", value = true, color = "upGlowColor", style = true },
         sound = { field = "buffSound", sound = true },
         -- The sweep while the buff is up: off (Look tab, CdmCard.lua:514-515), or its
-        -- color (Highlight color, CdmCard.lua:695-697).
+        -- color (Highlight color, CdmCard.lua:699-701).
         nosweep = { field = "noDurationSwipe", value = true },
         tint = { paint = "activeColor" },
     },
@@ -104,7 +104,7 @@ local MAP = {
         show = { field = "missing", value = true, slot = "buffDown" },
         hide = { field = "hideMissing", value = true, slot = "buffDown" },
         glow = { field = "missingGlow", value = true, color = "missingGlowColor", style = true },
-        -- The empty bar pulses (CdmCard.lua:709-711). It needs "show it" here too.
+        -- The empty bar pulses (CdmCard.lua:713-715). It needs "show it" here too.
         flash = { field = "inactiveFlash", value = true },
     },
     -- The glow is Daylight UI's; the lead and the sound are EZ-CDM's (Effects).
@@ -131,7 +131,7 @@ for _, a in ipairs({ "glow", "sound" }) do
         MAP.ready[a].owns[#MAP.ready[a].owns + 1] = { moment = m, action = a, flag = READY_OWNS[m] }
     end
 end
--- desat tracks cooldown state only (CdmEffects.lua:1142-1151), so gray goes with
+-- desat tracks cooldown state only (CdmEffects.lua:1276-1285), so gray goes with
 -- cooldown alone.
 MAP.cooldown.gray = { field = "desat", value = "grey" }
 MAP.cooldown.color = { field = "desat", value = "color" }
@@ -224,7 +224,7 @@ Grammar.EZ_FIELDS = { "ezLead", "ezSound", "ezStyles" }
 -- The fall-off lead's choices, in seconds.
 Grammar.LEADS = { 2, 3, 4, 5, 8, 10 }
 
--- Which glow shows when several could (CdmEffects.lua:511-536): proc, then missing,
+-- Which glow shows when several could (CdmEffects.lua:634-659): proc, then missing,
 -- recast, up, usable and ready. The game's proc glow has no word here.
 Grammar.GLOW_ORDER = { "missing", "recast", "up", "usable", "ready" }
 
@@ -386,7 +386,7 @@ local function linkedProc(key, cast)
 end
 
 -- Whether a piece's recast moment can ever fire: the clock starts only on a cast of
--- one of its own ids (CdmAuras.lua:1237-1254), so a piece whose every id is passive
+-- one of its own ids (CdmAuras.lua:1278-1295), so a piece whose every id is passive
 -- or not the player's never gets one. A weapon enchant has no spell at all.
 -- Daylight UI's card offers the row on any spell (CdmCard.lua:422-424).
 local function castable(key)
@@ -623,8 +623,8 @@ end
 --   cast             CdmCard.lua:422-424, less a spell never cast (castable)
 --   trackRow         What it shows: "game" (gameSpell, CdmCard.lua:262-265) or "own"
 --                    (canTrack, :337-340); nil for a totem, which has rows of its own
---   highlight        the buff's sweep is on (activeGlow, CdmCard.lua:695)
---   missingShown     Buff missing is set to Show (the Flash row, CdmCard.lua:709)
+--   highlight        the buff's sweep is on (activeGlow, CdmCard.lua:699)
+--   missingShown     Buff missing is set to Show (the Flash row, CdmCard.lua:713)
 --   ezGlow           EZ-CDM draws its up glow inside the client's button (Effects),
 --                    which needs no told state
 --   proc             your own proc that EZ-CDM draws (ezGlow): put up by a talent
@@ -682,9 +682,9 @@ end
 --   clocked          Daylight UI clocks its own buff from your cast or its buff moments,
 --                    so its time left reads in a fight: a buff you cast that wears off
 --                    (the recast moment's pieces), never a proc or a debuff
--- Form rows show for cooldowns of a class with forms (CdmCard.lua:817).
+-- Form rows show for cooldowns of a class with forms (CdmCard.lua:819).
 -- Totems take no case of their own. Bridge.Shows (CdmOwn.Track) says "totem" for a
--- totem with no buff and "both" for a Shaman element piece (CdmOwn.lua:108-130), and
+-- totem with no buff and "both" for a Shaman element piece (CdmOwn.lua:130-152), and
 -- the card reads that same answer. test_grammar checks Words against the card's rows.
 -- shows, when given, is a What it shows pick not saved yet: the piece reads as the
 -- card would after that pick, Buff missing cleared for any pick but "buff"
@@ -867,19 +867,19 @@ fits = function(kind, moment, action)
     elseif moment == "ready" then
         return kind.cooldown
     elseif moment == "cooldown" then
-        -- Gray out and the sweep are icon rows (CdmCard.lua:506-510, 657).
+        -- Gray out and the sweep are icon rows (CdmCard.lua:506-510, 661).
         if action == "gray" or action == "color" or action == "nosweep" or action == "nogcd" then
             return kind.cooldown and kind.shape == "icon"
         end
         return kind.cooldown
     elseif moment == "almost" then
         -- The card offers this on any icon with numbers (CdmCard.lua:522-524), but it
-        -- only colors a spell cooldown's numbers (Cooldowns.lua:337-351), so a buff
+        -- only colors a spell cooldown's numbers (Cooldowns.lua:347-361), so a buff
         -- alone doesn't take it.
         return kind.cooldown and kind.shape == "icon" and kind.numbers
     elseif moment == "up" then
         if action == "show" or action == "hide" then return kind.buff and told end
-        -- The sweep rows need no told state (CdmCard.lua:514, 692-697).
+        -- The sweep rows need no told state (CdmCard.lua:514, 696-701).
         if action == "nosweep" then return kind.shape == "icon" and kind.buff end
         if action == "tint" then return kind.shape == "icon" and kind.buff and kind.highlight end
         if action == "glow" then return kind.showsBuff and (told or kind.ezGlow == true) end
@@ -890,10 +890,10 @@ fits = function(kind, moment, action)
         return kind.showsBuff and told
     elseif moment == "missing" then
         -- The card shows this glow on a Buff only piece once something shows while the
-        -- buff is down (CdmCard.lua:285-294, 704). A missing glow keeps the icon itself,
+        -- buff is down (CdmCard.lua:285-294, 708). A missing glow keeps the icon itself,
         -- so it's offered there too; Hide (Buff missing) makes it a "hidden" problem.
         if action == "glow" then return kind.buff and told end
-        -- Flash is a bar row, once Buff missing shows (CdmCard.lua:709-711).
+        -- Flash is a bar row, once Buff missing shows (CdmCard.lua:713-715).
         if action == "flash" then return kind.shape == "bar" and kind.buffOnly and kind.missingShown end
         return kind.buffOnly
     elseif moment == "recast" then
@@ -1306,8 +1306,8 @@ end
 -- ---------------------------------------------------------------------
 
 -- Hide (Buff up) and Hide (Buff missing) show nothing then, so these glows never
--- light (CdmEffects.lua:500-509). With no sweep while the buff is up, its color has
--- nothing to color, and the card hides that row (CdmCard.lua:695-697).
+-- light (CdmEffects.lua:623-632). With no sweep while the buff is up, its color has
+-- nothing to color, and the card hides that row (CdmCard.lua:699-701).
 local HIDDEN_BY = {
     { glow = "upGlow", hide = "hideActive" },
     { glow = "missingGlow", hide = "hideMissing" },
@@ -1395,7 +1395,7 @@ end
 --   "value"   a bad color, sound, fade amount or group value
 --   "twice"   an earlier line set the same thing; the later line wins
 --   "hidden"  a glow that a hide line keeps from showing
---   "needs"   "flash it" with no "show it" while it's not active (CdmCard.lua:709)
+--   "needs"   "flash it" with no "show it" while it's not active (CdmCard.lua:713)
 --   "never"   an EZ-CDM line with two parts that can never both be true
 -- A bad glow style is { style = key, code = "value" }.
 -- flags:
@@ -2864,7 +2864,7 @@ local function glowName(moment)
 end
 
 -- Two glow moments that can be true at once. Buff missing is never true with buff up,
--- and recast never lights on a known "missing" (CdmEffects.lua:512-517).
+-- and recast never lights on a known "missing" (CdmEffects.lua:635-640).
 local function overlap(a, b)
     local pair = a < b and a .. "+" .. b or b .. "+" .. a
     return pair ~= "missing+up" and pair ~= "missing+recast"

@@ -508,7 +508,7 @@ function Bridge.StartPair()
     return { lo = { r, g, b }, hi = { r, g, b } }
 end
 
--- Text lettered from lo to hi, by Daylight UI's Gradients.Text method (Gradients.lua:316),
+-- Text lettered from lo to hi, by Daylight UI's Gradients.Text method (Gradients.lua:319),
 -- on a picked pair. Draw it with a white font color.
 function Bridge.PairText(v, text)
     if not Bridge.IsPair(v) or type(text) ~= "string" or text == "" then return text end
@@ -563,7 +563,7 @@ function Bridge.SpellName(key) return call("ActionBars.CdmEditor.SpellName", key
 -- Whether Daylight UI's own piece picks what it shows (Bridge.SetTrack takes it).
 function Bridge.CanTrack(key) return call("ActionBars.CdmCustom.CanTrack", key) == true end
 -- Every spell id a piece answers to, { [id] = true }: its spell, ranks and linked
--- ids. A cast of one of them starts its recast clock (CdmAuras.lua:1237-1254).
+-- ids. A cast of one of them starts its recast clock (CdmAuras.lua:1278-1295).
 function Bridge.SpellIDs(key) return call("ActionBars.CdmAuras.SpellIDs", key) end
 -- Whether a piece is another class's buff on you: the tray's Group buffs
 -- (CdmCustom.IsGroup). The player never casts it, so it is no proc of theirs.
@@ -826,7 +826,7 @@ function Bridge.SpellTexture(key) return call("ActionBars.CdmEditor.SpellTexture
 -- The game's color picker as Daylight UI opens it, starting at { r, g, b }.
 -- onChange({ r, g, b }) runs on each pick (once on release for a drag), and with
 -- the start color on Cancel. alpha adds the opacity bar, and colors come as
--- { r, g, b, a }, as the card's colors with alpha (CdmCard.lua:699).
+-- { r, g, b, a }, as the card's colors with alpha (CdmCard.lua:703).
 -- The picker opens above EZ-CDM's frames, which a click lifts to FULLSCREEN (Drawer.LIFT),
 -- and takes its own strata back as it closes.
 Bridge.PICKER_STRATA = "FULLSCREEN_DIALOG"
@@ -1003,11 +1003,11 @@ end
 function Bridge.DrawnBy(key) return call("ActionBars.CdmRows.DrawnBy", key) end
 
 -- Whether a piece's aura icon holder shows its aura in the client's own buttons:
--- true when it made client containers (h.containers, CdmAuras.lua:419), false when
+-- true when it made client containers (h.containers, CdmAuras.lua:444), false when
 -- Daylight UI draws the piece on its own face instead (h.face, made at :414, 422,
 -- 449 and 466 for the pet, a weapon enchant, a summon and a debuff on you, never
 -- with a container). nil with no holder yet, or none of either (a holder still
--- waiting for a fight to end, CdmAuras.lua:433-441).
+-- waiting for a fight to end, CdmAuras.lua:458-466).
 function Bridge.ClientButtons(key)
     local h = call("ActionBars.CdmAuras.Frame", key)
     if type(h) ~= "table" then return nil end
@@ -1107,7 +1107,7 @@ end
 -- ---------------------------------------------------------------------
 
 -- The clock functions EZ-CDM wraps, each by the table that holds it. Daylight UI
--- calls each by table lookup (CdmAuras.lua:1359, 1378; CdmRows.lua:624, 628, 860,
+-- calls each by table lookup (CdmAuras.lua:1400, 1419; CdmRows.lua:626, 630, 930,
 -- 883), so a wrap sees every call.
 --   ClipDue(h, sid)  whether it's time to recast, and if not, when
 --   Clip(h, sid)     the pass's answer for one holder or watch
@@ -1115,7 +1115,7 @@ end
 --   Told(h, up)      what the game's item says, up or down; a down drops the clock
 -- Bridge.Clip calls Clip as the pass does, for a pass that skips it on a "down".
 -- h.id is the piece key and h.endsAt the end the clock keeps, both plain numbers
--- Daylight UI sets itself (CdmAuras.lua:555, 1171). h.watch is true on the watch of
+-- Daylight UI sets itself (CdmAuras.lua:580, 1212). h.watch is true on the watch of
 -- a piece the game's item draws (:518).
 Bridge.CLOCK_WRAPS = { ClipDue = "ActionBars.CdmAuras", Clip = "ActionBars.CdmAuras",
                        ClipGlows = "ActionBars.CdmEffects", Told = "ActionBars.CdmAuras" }
@@ -1139,7 +1139,7 @@ end
 function Bridge.WrapClock(name, fn) return wrapListed(Bridge.CLOCK_WRAPS, name, fn) end
 
 -- Plays a sound key from Daylight UI's list (Bridge.SoundChoices), as its own
--- piece sounds do (CdmEffects.lua:736-743).
+-- piece sounds do (CdmEffects.lua:863-870).
 -- Plays nothing while the player has EZ-CDM's sounds off (Settings "sounds").
 function Bridge.PlayAlert(key)
     if not Bridge.SoundsOn() then return end
@@ -1193,7 +1193,7 @@ end
 -- ---------------------------------------------------------------------
 
 -- The glow functions EZ-CDM wraps. Daylight UI calls each by table lookup
--- (CdmEffects.lua:386; CdmRows.lua:986, 991, 993), so a wrap sees every call.
+-- (CdmEffects.lua:509; CdmRows.lua:1056, 1061, 1063), so a wrap sees every call.
 --   GlowStyle(button)                    the style a lit glow takes; button is the
 --                                        piece's saved table, nil on an aura holder
 --   SetDown(item, piece, isDown, isDue)  what a pass tells an item; it lights the
@@ -1221,7 +1221,7 @@ function Bridge.AuraHolder(key)
 end
 
 -- How long a piece's aura lasts as its aura icon holder last read it (h.auraLasts,
--- set from a plain read, CdmAuras.lua:970), or nil before a read this session.
+-- set from a plain read, CdmAuras.lua:1011), or nil before a read this session.
 function Bridge.AuraLasts(key)
     local h = call("ActionBars.CdmAuras.Frame", key)
     return type(h) == "table" and seconds(h.auraLasts) or nil
@@ -1272,7 +1272,7 @@ Bridge.HOLDER_DRAWS = { ["aura icon"] = true, ["aura bar"] = true, ["aura and co
 --
 -- Workaround (docs/reference/dui-prs/holder-buff-state.md): Daylight UI's pass
 -- reports a holder's buff to CooldownState only while one of its own buff options
--- needs it (CdmRows.lua:1074-1090, holder.wantsUp). The pass still tells the
+-- needs it (CdmRows.lua:1144-1160, holder.wantsUp). The pass still tells the
 -- holder the game's word each time (CdmAuras.Told, h.up), so that is read here.
 function Bridge.BuffState(key)
     local API = _G.DaylightUI and _G.DaylightUI.API
@@ -1486,7 +1486,7 @@ local function breatheHalo(host)
 end
 
 -- A glow style round frame on a host EZ-CDM keeps, laid as API.GlowAround lays one
--- (API.lua:1103-1120), one lap in lap seconds. Workaround: API.GlowAround takes no
+-- (API.lua:1162-1179), one lap in lap seconds. Workaround: API.GlowAround takes no
 -- lap, and Widgets.GLOW_LAP is every glow's (docs/reference/dui-prs/glow-lap.md).
 -- The lap rides on the host's own clock (glowDriver, glowAt, glowStyle).
 --

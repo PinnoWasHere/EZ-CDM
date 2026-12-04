@@ -1252,7 +1252,7 @@ end
 
 local USABLE_EVENTS = {
     -- The game's usability signals. Daylight UI re-reads usable and noPower on the
-    -- next frame (CdmEffects.lua:1569-1572); its watch moments never fire on them.
+    -- next frame (usableSoon, CdmEffects.lua:1657-1664); its watch moments never fire on them.
     game = { "SPELL_UPDATE_USABLE", "SPELL_UPDATE_COOLDOWN" },
     daylight = { "changed" },
 }

@@ -317,7 +317,7 @@ T.test("grammar compile: each sentence gives the expected fields", function()
         T.eq(codes(problems), "", what .. ": no problems")
         T.deq(fields, withChain(c[2]), what)
     end
-    -- Flash needs "show it" with it, as the card does (CdmCard.lua:709).
+    -- Flash needs "show it" with it, as the card does (CdmCard.lua:713).
     local fields, problems = G.Compile({ lines = { L("missing", "show"), L("missing", "flash") } })
     T.eq(codes(problems), "")
     T.deq(fields, withChain({ missing = true, inactiveFlash = true }), "missing flash")
@@ -556,7 +556,7 @@ T.test("grammar kind: an icon cooldown takes the cooldown words, gray included",
     T.falsy(kind.custom, "the game's piece")
     T.falsy(kind.showsBuff, "its buff isn't shown")
     T.deq(kind.forms, { "Battle", "Defensive", "Berserker" }, "the warrior's stances")
-    -- Buff up's Visibility and the missing glow still apply (CdmCard.lua:678, 702).
+    -- Buff up's Visibility and the missing glow still apply (CdmCard.lua:682, 706).
     -- Batch B: health and the rage it costs, as a percent (test_batch_b).
     T.eq(wordsOf(G, kind), COOLDOWN_WORDS .. " up(show,hide,nosweep,tint) missing(glow) playerLow(glow," .. CLIENT_LOOKS
         .. ") powerLow(glow," .. CLIENT_LOOKS .. ")")
@@ -590,7 +590,7 @@ T.test("grammar kind: a tracked buff takes the buff words and no cooldown words"
     local kind = G.Kind(k.buff)
     T.eq(ns.Bridge.Tracked(k.buff), true, "the game's item tells its state")
     T.truthy(kind.buffOnly, "Battle Shout shows only its buff")
-    T.isnil(kind.forms, "form rows are for cooldowns (CdmCard.lua:817)")
+    T.isnil(kind.forms, "form rows are for cooldowns (CdmCard.lua:819)")
     T.eq(wordsOf(G, kind), "up(show,hide,glow,sound,nosweep,tint) ends(glow,sound) missing(show,hide,glow) recast(glow,sound)")
     local f, p = G.Compile({ lines = { L("ready", "glow"), L("missing", "glow") }, forms = { "Battle" } }, kind)
     T.eq(codes(p), "line 1: kind, form Battle: kind")
@@ -603,13 +603,13 @@ T.test("grammar kind: an untracked buff has no up, ends or missing glow words", 
     local kind = G.Kind(k.buff)
     T.eq(ns.Bridge.Tracked(k.buff), false, "nothing can tell its state")
     T.falsy(kind.tracked)
-    -- The card keeps Buff missing's Visibility (CdmCard.lua:699) and Glow to recast,
-    -- which runs on your own cast's clock (CdmCard.lua:684). An aura icon holder
+    -- The card keeps Buff missing's Visibility (CdmCard.lua:703) and Glow to recast,
+    -- which runs on your own cast's clock (CdmCard.lua:688). An aura icon holder
     -- draws it, so EZ-CDM's up glow needs no told state (Effects).
     T.eq(ns.Bridge.DrawnBy(k.buff), "aura icon")
     T.truthy(kind.ezGlow, "EZ-CDM draws its up glow")
     T.eq(wordsOf(G, kind), "up(glow,nosweep,tint) missing(show,hide) recast(glow,sound)",
-        "the sweep rows need no told state (CdmCard.lua:514, 692-697)")
+        "the sweep rows need no told state (CdmCard.lua:514, 696-701)")
     local f, p = G.Compile({ lines = { L("up", "glow"), L("ends", "sound", SOUND), L("recast", "glow") } }, kind)
     T.eq(codes(p), "line 2: kind")
     T.deq(f, withChain({ upGlow = true, clipGlow = true }))
@@ -681,17 +681,23 @@ T.test("grammar kind: a buff you never cast has no recast moment", function()
     T.truthy(ids[STORMBUFF], "its own spell id, from Daylight UI's holder ids")
     withSpellAnswers({ [STORMBUFF] = true }, {}, function()
         local kind = G.Kind(storm)
-        T.truthy(kind.showsBuff and kind.tracked, "a tracked buff")
+        T.truthy(kind.showsBuff, "a buff")
         T.falsy(kind.cast, "never cast")
-        T.eq(wordsOf(G, kind), "up(show,hide,glow,sound,nosweep,tint) ends(glow,sound) missing(show,hide,glow)", "no recast")
+        -- Daylight UI can't tell its buff up or down (no game icon for it, CdmRows
+        -- Tracked), so its card leaves the state rows out and so does EZ-CDM.
+        T.eq(wordsOf(G, kind), "up(glow,nosweep,tint) missing(show,hide)", "no recast")
         local _, p = G.Compile({ lines = { L("recast", "glow") } }, kind)
         T.eq(codes(p), "line 1: kind", "a recast glow doesn't fit")
     end)
     -- Not passive but not the player's either (the buff's own aura id) counts the same.
     withSpellAnswers({}, {}, function() T.falsy(G.Kind(storm).cast, "not the player's") end)
     -- Any id the player casts brings it back.
-    withSpellAnswers({ [STORMBUFF] = true }, { [STORMBUFF_AURA] = true, [STORMBUFF] = true }, function()
+    withSpellAnswers({ [STORMBUFF] = true }, { [STORMBUFF] = true }, function()
         T.falsy(G.Kind(storm).cast, "a passive id stays out even when known")
+    end)
+    -- The piece's ids hold the buff's own (Daylight UI's holder ids): known, it counts.
+    withSpellAnswers({ [STORMBUFF] = true }, { [STORMBUFF_AURA] = true, [STORMBUFF] = true }, function()
+        T.truthy(G.Kind(storm).cast, "a known id that isn't passive brings it back")
     end)
     -- With neither call in the game, it follows the card.
     withSpellAnswers(nil, nil, function() T.truthy(G.Kind(storm).cast, "the game won't say: the card's answer") end)
@@ -831,7 +837,7 @@ T.test("grammar buff extras: the sweep while active, its color, and flash on a b
     T.deq(f, withChain({ activeColor = { 1, 0, 0, 0.5 } }), "color the sweep, alpha kept")
     T.truthy(G.IsDefault(L("up", "tint"), kind), "the accent sweep is Daylight UI's own")
     f, p = G.Compile({ lines = { L("up", "nosweep"), L("up", "tint", COLOR) } }, kind)
-    T.eq(codes(p), "line 2: hidden", "no sweep leaves nothing to color (CdmCard.lua:695-697)")
+    T.eq(codes(p), "line 2: hidden", "no sweep leaves nothing to color (CdmCard.lua:699-701)")
     T.deq(f, withChain({ noDurationSwipe = true }))
     f, p = G.Compile({ lines = { L("up", "tint", { 1, 0, 0, 2 }) } }, kind)
     T.eq(codes(p), "line 1: value", "an alpha past 1")
@@ -1234,7 +1240,7 @@ T.test("grammar notes: the glow that wins, by Daylight UI's priority", function(
     T.eq(winners(G.Notes(rulesOf({ L("up", "glow"), L("missing", "glow") }))), "",
         "a buff is never up and missing at once")
     T.eq(winners(G.Notes(rulesOf({ L("recast", "glow"), L("missing", "glow") }))), "",
-        "recast never lights on a missing buff (CdmEffects.lua:512-517)")
+        "recast never lights on a missing buff (CdmEffects.lua:635-640)")
     local all = G.Notes(rulesOf({ L("ready", "glow"), L("usable", "glow"), L("up", "glow"), L("recast", "glow"),
         L("missing", "glow"), L("ready", "hide") }))
     T.eq(winners(all), "missing>usable missing>ready recast>up recast>usable recast>ready up>usable up>ready usable>ready")
@@ -1285,7 +1291,8 @@ local CARD_OTHER = {
 -- Rows EZ-CDM leaves to Daylight UI's card, each with its reason.
 local LEFT = {
     -- Behavior
-    activeGlow = "Highlight off: \"hide the sweep\" (noDurationSwipe) covers it, Daylight UI's own buff holders too (CdmEffects.lua:17-19, 872)",
+    glow = "Glow on proc: the game's own glow on a spell it lights (Riposte), left to Daylight UI's card (owner, 2026-12-04)",
+    activeGlow = "Highlight off: \"hide the sweep\" (noDurationSwipe) covers it, Daylight UI's own buff holders too (CdmEffects.lua:17-19, 999)",
     totemTrack = "a totem's What it shows has its own values (Totem, Cooldown; CdmCard.lua:388-391)",
     buffTotemTrack = "a totem's What it shows reads Totem and buff (CdmCard.lua:395-405)",
     -- Look: size, the reverse sweep, text, bars and their animation
@@ -1361,15 +1368,15 @@ end
 -- 693), as after "missing show". The grammar offers it at once, since a missing
 -- glow keeps the icon itself (Data.PieceBlock). So it counts as offered when the
 -- card shows it with the piece saved as Buff missing: Show.
-local DEPARTURE = "missing glow (CdmCard.lua:285-294, 704)"
+local DEPARTURE = "missing glow (CdmCard.lua:285-294, 708)"
 -- The second departure. The card offers Glow to recast on any spell (CdmCard.lua:
 -- 413-415), but its clock starts only on a cast of one of the piece's own ids
--- (CdmAuras.lua:1237-1254). The grammar leaves it out where every id is passive or
+-- (CdmAuras.lua:1278-1295). The grammar leaves it out where every id is passive or
 -- not the player's (Grammar.Casts), as on Improved Stormstrike.
 local RECAST = "recast glow on a spell you never cast (CdmCard.lua:422-424)"
 -- The third departure. The card offers Color when almost ready on any icon with
 -- numbers (CdmCard.lua:522-524), but it only colors a spell cooldown's numbers
--- (Cooldowns.lua:337-351), so the grammar offers it on cooldowns only.
+-- (Cooldowns.lua:347-361), so the grammar offers it on cooldowns only.
 local LOW = "almost-ready color on a buff alone (CdmCard.lua:522-524)"
 -- The fourth departure. The card hides Glow (Buff up) on a buff nothing can tell
 -- about (CdmCard.lua:294-299). EZ-CDM draws that glow inside the client's aura
@@ -1531,12 +1538,13 @@ T.test("grammar vs card: Improved Stormstrike drops the recast glow, the second 
     local _, _, G, AB, storm = procWorld()
     withSpellAnswers({ [STORMBUFF] = true }, {}, function()
         local _, why = agrees(G, AB, storm, "Improved Stormstrike")
-        T.eq(table.concat(why, ", "), RECAST .. ", " .. LOW .. ", " .. ENDS_GLOW .. ", " .. DEPARTURE,
-            "the departures, named")
+        -- Daylight UI can't tell its buff up or down, so neither side offers the
+        -- wears-off or missing glow, and EZ-CDM draws the up glow in the button.
+        T.eq(table.concat(why, ", "), EZGLOW .. ", " .. RECAST .. ", " .. LOW, "the departures, named")
     end)
     withSpellAnswers(nil, nil, function()
         local _, why = agrees(G, AB, storm, "Improved Stormstrike, the game silent")
-        T.eq(table.concat(why, ", "), LOW .. ", " .. ENDS_GLOW .. ", " .. DEPARTURE, "no recast departure while the game won't say")
+        T.eq(table.concat(why, ", "), EZGLOW .. ", " .. LOW, "no recast departure while the game won't say")
     end)
     noErrors()
 end)
@@ -1835,7 +1843,7 @@ T.test("grammar vs card: an enchanted weapon learns a length and still offers no
     local _, ns, G, AB, k = pieceWorld()
     stub.weaponEnchants = { { slot = 0, timeLeft = 1800000, enchantID = 19 } }
     AB.CdmData.Changed(); AB.CdmRows.Refresh(); stub.RunTimers()
-    T.eq(ns.Bridge.AuraLasts(k.weapon), 1800, "Daylight UI read the enchant's length (CdmAuras.lua:1054)")
+    T.eq(ns.Bridge.AuraLasts(k.weapon), 1800, "Daylight UI read the enchant's length (CdmAuras.lua:1095)")
     T.eq(ns.Bridge.ClientButtons(k.weapon), false, "drawn on Daylight UI's own face")
     local kind = G.Kind(k.weapon)
     T.falsy(kind.ezGlow, "its up glow is Daylight UI's")
@@ -1917,7 +1925,7 @@ local function shamanWorld(hidden)
     return DUI, ns, ns.Grammar, AB, k
 end
 
--- An element piece is Totem and buff (CdmOwn.lua:126-127), so the card offers it
+-- An element piece is Totem and buff (CdmOwn.lua:148-149), so the card offers it
 -- every cooldown and buff row, as it does a totem with a buff.
 T.test("grammar vs card: the shaman's element pieces", function()
     for _, hidden in ipairs({ false, true }) do
@@ -2163,7 +2171,7 @@ end)
 T.test("grammar recipes: shown only where every line fits the piece", function()
     local _, ns, G, _, k = pieceWorld()
     T.eq(recipeKeys(G, G.Kind(k.icon)), "readyAlert outOfWay dimCooling canCast manaCheck almostThere nowUsable missingReminder fightOnly",
-        "icon cooldown: its missing glow is the card's (CdmCard.lua:704)")
+        "icon cooldown: its missing glow is the card's (CdmCard.lua:708)")
     T.eq(recipeKeys(G, G.Kind(k.bar)), "readyAlert outOfWay dimCooling nowUsable missingReminder fightOnly",
         "a bar: no numbers, no washes")
     withSpellAnswers({}, { [SHOUT] = true }, function()
