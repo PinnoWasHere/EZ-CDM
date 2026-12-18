@@ -1,10 +1,11 @@
-# EZ-CDM 2.1.1
+# EZ-CDM 2.1.0
 
-EZ-CDM works with Daylight UI 3.0.
+Glows in two colors, and glows as bright as you want them.
+
+## New
+- Any glow line can glow in a gradient between two colors: pick Gradient under its Color
+- A glow line can glow softer: set its brightness from 10 to 100%
 
 ## Changed
-- Works with Daylight UI 3.0.2
-
-## Fixed
-- "While its buff is up" lights again on a buff whose game buff rows you hid, in a fight too
-- A spell you added by ID that has no cooldown and no buff, like Lightning Bolt, shows its cooldown instead of disappearing
+- The separate glow Style line is gone. Each glow line's Style shows the style it uses
+- Works with Daylight UI 2.6.1

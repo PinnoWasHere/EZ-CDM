@@ -1987,11 +1987,6 @@ Grammar.WORDING = {
     },
     -- What's New, newest first, from CHANGELOG.md.
     news = {
-        { version = "2.1.1", lines = {
-            "Works with Daylight UI 3.0.",
-            "\"While its buff is up\" lights again on a buff whose game rows you hid.",
-            "A spell you added by ID with no cooldown and no buff shows its cooldown again.",
-        } },
         { version = "2.1.0", lines = {
             "Any glow can glow in a gradient between two colors: pick Gradient under its Color.",
             "A glow can glow softer: set its brightness from 10 to 100%.",
