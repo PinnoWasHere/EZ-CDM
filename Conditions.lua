@@ -19,9 +19,13 @@ local addonName, ns = ...
 --   read(key, n)  plain and outOfCombat: true, false, or nil when unknown
 --   drive(holder, layer, opts)  client: hands the game's secret answer to layer's
 --              alpha through a secret-safe setter (a curve into SetAlpha,
---              SetAlphaFromBoolean). It never compares it. opts = { key, n }; holder
---              is nil when the dev suite samples it
---   param      optional { min, max, default, unit }: it takes a typed whole number n
+--              SetAlphaFromBoolean), or shows layer through a window the game places
+--              (fixed health). It never compares it. opts = { key, n, unit }; holder
+--              is nil when the dev suite samples it, and it may then return
+--              Conditions.SECRET for an answer it can't put on the alpha
+--   param      optional { min, max, default, unit }: it takes a typed whole number n.
+--              param.fixed { min, max, default }: n may be a fixed health number
+--              instead, the part's unit then "health" (Conditions.HEALTH)
 --   advanced   optional: offered only behind the drawer's "more…"
 --   ticker     optional, client only: re-driven on the shared ticker
 --   words      optional { moment, clause, never }: its phrases, put in
@@ -91,8 +95,9 @@ local addonName, ns = ...
 -- C_Timer ticker (Conditions.TICK), on only while a rule uses a ticker condition.
 --
 -- Rules live in EZCDMDB.conditions[profile][key] = { [condition] = { [action] = spec } },
--- spec true or { n, value, style, clauses = { { cond, n } } } (Conditions.Spec): value
--- is a sound's key or a glow's color, style a glow's own style. Draft reads
+-- spec true or { n, unit, value, style, clauses = { { cond, n, unit } } }
+-- (Conditions.Spec): unit "health" makes n a fixed health number (none, a percent),
+-- value is a sound's key or a glow's color, style a glow's own style. Draft reads
 -- and writes them through Conditions.Merge and Conditions.Split.
 
 local Bridge = ns.Bridge
@@ -130,6 +135,8 @@ Conditions.SECRET = "<secret>"
 Conditions.VALUES = {}
 -- The most letters a text look's words may have.
 Conditions.TEXT_MAX = 12
+-- A part's unit when its number is a fixed health number, not a percent.
+Conditions.HEALTH = "health"
 
 local list, byKey = {}, {}
 local effects = {}
@@ -145,10 +152,14 @@ function Conditions.Field(key, action) return "ez:" .. key .. ":" .. action end
 
 local function whole(n) return type(n) == "number" and n % 1 == 0 end
 
-local function badParam(p)
-    if p == nil then return false end
+local function badRange(p)
     if type(p) ~= "table" or not (whole(p.min) and whole(p.max) and whole(p.default)) then return true end
     return p.min > p.max or p.default < p.min or p.default > p.max
+end
+
+local function badParam(p)
+    if p == nil then return false end
+    return badRange(p) or (p.fixed ~= nil and badRange(p.fixed))
 end
 
 local function problem(c)
@@ -376,20 +387,35 @@ function Conditions.Fits(key, action, kind)
     return c.fits(kind) == true and (e == nil or e.fits == nil or e.fits(kind) == true)
 end
 
--- Whether n is a number condition key takes, within its range.
-function Conditions.NumberFits(key, n)
-    local c = byKey[key]
-    local p = c and c.param
-    return p ~= nil and whole(n) and n >= p.min and n <= p.max
-end
-
--- The number a part reads with: its own, else its condition's default; nil for a
--- condition that takes none.
-function Conditions.NumberOf(key, n)
+-- The range a part's number takes, { min, max, default }: the fixed health one for
+-- unit "health". nil for a condition that takes none, or a unit it doesn't take.
+function Conditions.Range(key, unit)
     local c = byKey[key]
     local p = c and c.param
     if not p then return nil end
-    if Conditions.NumberFits(key, n) then return n end
+    if unit == nil then return p end
+    if unit == Conditions.HEALTH then return p.fixed end
+    return nil
+end
+
+-- Whether a part of condition key may have unit: none always, "health" where it
+-- takes a fixed health number.
+function Conditions.UnitFits(key, unit)
+    return unit == nil or Conditions.Range(key, unit) ~= nil
+end
+
+-- Whether n is a number condition key takes in unit, within its range.
+function Conditions.NumberFits(key, n, unit)
+    local p = Conditions.Range(key, unit)
+    return p ~= nil and whole(n) and n >= p.min and n <= p.max
+end
+
+-- The number a part reads with: its own, else its range's default; nil for a
+-- condition that takes none.
+function Conditions.NumberOf(key, n, unit)
+    local p = Conditions.Range(key, unit)
+    if not p then return nil end
+    if Conditions.NumberFits(key, n, unit) then return n end
     return p.default
 end
 
@@ -501,10 +527,16 @@ local function store()
     return EZCDMDB.conditions
 end
 
+-- A part's unit as saved: "health" where its condition takes one, else nil.
+local function savedUnit(key, unit)
+    if unit ~= nil and Conditions.Range(key, unit) ~= nil then return unit end
+    return nil
+end
+
 -- A part's number as saved: nil for none, a bad one, or the default.
-local function savedNumber(key, n)
-    if not Conditions.NumberFits(key, n) then return nil end
-    if n == byKey[key].param.default then return nil end
+local function savedNumber(key, n, unit)
+    if not Conditions.NumberFits(key, n, unit) then return nil end
+    if n == Conditions.Range(key, unit).default then return nil end
     return n
 end
 
@@ -517,7 +549,8 @@ function Conditions.Spec(ck, action, spec)
     if spec == true then return true end
     if type(spec) ~= "table" then return nil end
     local out = {}
-    out.n = savedNumber(ck, spec.n)
+    out.unit = savedUnit(ck, spec.unit)
+    out.n = savedNumber(ck, spec.n, out.unit)
     if act.effect == "sound" and type(spec.value) == "string" then out.value = spec.value end
     if act.effect == "glow" then
         local v = spec.value
@@ -536,7 +569,8 @@ function Conditions.Spec(ck, action, spec)
     local clauses = {}
     for _, cl in ipairs(not c.alone and type(spec.clauses) == "table" and spec.clauses or {}) do
         if type(cl) == "table" and byKey[cl.cond] and not byKey[cl.cond].alone then
-            clauses[#clauses + 1] = { cond = cl.cond, n = savedNumber(cl.cond, cl.n) }
+            local unit = savedUnit(cl.cond, cl.unit)
+            clauses[#clauses + 1] = { cond = cl.cond, n = savedNumber(cl.cond, cl.n, unit), unit = unit }
         end
     end
     if #clauses > 0 then out.clauses = clauses end
@@ -615,13 +649,13 @@ end
 -- A line's parts
 -- ---------------------------------------------------------------------
 
--- A line's parts in order, { { c, n }, ... } (n as saved, nil for the default),
--- its plain parts, and its client part (the last one), or nil when a client part
--- isn't last or comes twice.
+-- A line's parts in order, { { c, n, unit }, ... } (n as saved, nil for the
+-- default), its plain parts, and its client part (the last one), or nil when a
+-- client part isn't last or comes twice.
 local function partsOf(ck, spec)
     local s = type(spec) == "table" and spec or {}
-    local parts = { { c = byKey[ck], n = s.n } }
-    for _, cl in ipairs(s.clauses or {}) do parts[#parts + 1] = { c = byKey[cl.cond], n = cl.n } end
+    local parts = { { c = byKey[ck], n = s.n, unit = s.unit } }
+    for _, cl in ipairs(s.clauses or {}) do parts[#parts + 1] = { c = byKey[cl.cond], n = cl.n, unit = cl.unit } end
     local plain, client = {}, nil
     for i, p in ipairs(parts) do
         if not p.c then return nil end
@@ -635,7 +669,7 @@ local function partsOf(ck, spec)
     return parts, plain, client
 end
 
-local function numberOf(p) return Conditions.NumberOf(p.c.key, p.n) end
+local function numberOf(p) return Conditions.NumberOf(p.c.key, p.n, p.unit) end
 
 -- ---------------------------------------------------------------------
 -- The driver
@@ -821,9 +855,11 @@ local function refresh(k)
                 local f = layerFor(holder, w.id)
                 f:Show()
                 e.draw(f, true, w.opts)
-                local n = numberOf(w.client)
-                w.client.c.drive(holder, f, { key = k, n = n })
-                if w.client.c.ticker then ticks[w.id] = { c = w.client.c, holder = holder, layer = f, n = n } end
+                local n, unit = numberOf(w.client), w.client.unit
+                w.client.c.drive(holder, f, { key = k, n = n, unit = unit })
+                if w.client.c.ticker then
+                    ticks[w.id] = { c = w.client.c, holder = holder, layer = f, n = n, unit = unit }
+                end
                 drawn[holder] = true
             elseif w and (not e.edge or was[slot] ~= w.id) and not (e.edge and w.armed and not w.fresh) then
                 if e.hides then w.opts.left, w.opts.dur = timeOf(k, w.parts) end
@@ -885,7 +921,7 @@ end
 -- The shared ticker: re-drives each lit line whose client part is a ticker one.
 local function tick()
     for k, lines in pairs(ticking) do
-        for _, t in pairs(lines) do t.c.drive(t.holder, t.layer, { key = k, n = t.n }) end
+        for _, t in pairs(lines) do t.c.drive(t.holder, t.layer, { key = k, n = t.n, unit = t.unit }) end
     end
 end
 
@@ -1160,14 +1196,16 @@ function Conditions.Tick() tick() end
 -- fn({ key, condition, action, effect, on, ...detail }) on each change, or nil to stop.
 function Conditions.Listen(fn) listener = fn end
 
--- A piece's lines in id order: { id, condition, action, parts = { { cond, n } } },
+-- A piece's lines in id order: { id, condition, action, parts = { { cond, n, unit } } },
 -- n as saved (nil for the default).
 function Conditions.Lines(key)
     local out = {}
     for ck, acts in pairs(Conditions.Rule(key) or {}) do
         for a, spec in pairs(acts) do
             local parts = {}
-            for _, p in ipairs((partsOf(ck, spec)) or {}) do parts[#parts + 1] = { cond = p.c.key, n = p.n } end
+            for _, p in ipairs((partsOf(ck, spec)) or {}) do
+                parts[#parts + 1] = { cond = p.c.key, n = p.n, unit = p.unit }
+            end
             out[#out + 1] = { id = ck .. ":" .. a, condition = ck, action = a, parts = parts }
         end
     end
@@ -1233,14 +1271,16 @@ local scratch
 -- One condition's live value on a piece: true, false or nil for a plain one;
 -- for a client one, what its drive set: true or false while the game answers
 -- plainly, Conditions.SECRET while it keeps the answer secret.
-function Conditions.Sample(ck, key, n)
+function Conditions.Sample(ck, key, n, unit)
     local c = byKey[ck]
     if not c then return nil end
-    n = Conditions.NumberOf(ck, n)
+    n = Conditions.NumberOf(ck, n, unit)
     if c.secrecy ~= "client" then return readOf(c, tostring(key), n) end
     scratch = scratch or CreateFrame("Frame")
     scratch:SetAlpha(0)
-    c.drive(nil, scratch, { key = tostring(key), n = n })
+    if c.drive(nil, scratch, { key = tostring(key), n = n, unit = unit }) == Conditions.SECRET then
+        return Conditions.SECRET
+    end
     local a = scratch:GetAlpha()
     if issecretvalue(a) then return Conditions.SECRET end
     return type(a) == "number" and a > 0
@@ -1826,8 +1866,112 @@ local function answer(v)
     return v
 end
 
--- unit's health under n%, into layer. No target is no health to be low.
-local function driveHealth(unit, layer, n)
+-- Fixed health. Health is secret, so neither a comparison nor a percent of it is
+-- possible. A StatusBar runs 0 to the unit's health and holds n, so it is full
+-- exactly when health <= n. A clip window rides the fill's right edge and covers
+-- the icon only while the bar is full. The line's layer hangs in the window but is
+-- anchored to the holder, so every look on it keeps plain geometry and shows only
+-- through the window. Technique from Daylight UI's kill skull (DotsDraw.lua).
+
+-- The bar's width. A fill this far short of full moves the window off the icon.
+Conditions.HEALTH_BAR = 100000
+-- The least room round the icon the window keeps for a look's spread.
+local HEALTH_PAD = 12
+-- Layer -> its rig { root, bar, window }.
+local rigs = setmetatable({}, weak)
+
+-- Room round the icon: as far as the widest look spreads, Daylight UI's aura halo
+-- (Style.AURA_HALO_REACH of the icon's width past each edge).
+local function healthPad(w, h)
+    local reach = Bridge.Resolve("DaylightUI.Style.AURA_HALO_REACH")
+    if type(reach) ~= "number" then reach = 0.5 end
+    return math.max(HEALTH_PAD, math.ceil(math.max(w, h) * reach) + 1)
+end
+
+local function rigFor(holder, layer)
+    local rig = rigs[layer]
+    if rig and rig.holder == holder then return rig end
+    rig = { holder = holder }
+    rig.root = CreateFrame("Frame", nil, holder)
+    rig.root:SetAllPoints(holder)
+    rig.bar = CreateFrame("StatusBar", nil, rig.root)
+    -- The fill is never seen: it only places the window, as Dots.NewSkull's bar.
+    rig.bar:SetStatusBarTexture("Interface\\Buttons\\WHITE8x8") -- look-ok: unseen fill, as Dots.NewSkull's
+    rig.bar:SetStatusBarColor(0, 0, 0, 0) -- look-ok: unseen fill, alpha 0
+    rig.bar:SetMinMaxValues(0, 1)
+    rig.bar:SetValue(0)
+    rig.window = CreateFrame("Frame", nil, rig.bar)
+    rig.window:SetPoint("RIGHT", rig.bar:GetStatusBarTexture(), "RIGHT", 0, 0)
+    rig.window:SetClipsChildren(true)
+    rigs[layer] = rig
+    return rig
+end
+Conditions.RigOf = function(layer) return rigs[layer] end
+
+-- Sizes the bar and window from the holder's plain size. False while it is secret.
+local function fitRig(rig, holder)
+    local w, h = holder:GetWidth(), holder:GetHeight()
+    if secret(w) or secret(h) or type(w) ~= "number" or type(h) ~= "number" then return false end
+    local pad = healthPad(w, h)
+    rig.bar:ClearAllPoints()
+    rig.bar:SetPoint("RIGHT", holder, "RIGHT", pad, 0)
+    rig.bar:SetSize(Conditions.HEALTH_BAR, h + 2 * pad)
+    rig.window:SetSize(w + 2 * pad, h + 2 * pad)
+    return true
+end
+
+-- A percent line's layer back on its holder, out of any window.
+local function unrig(holder, layer)
+    local rig = rigs[layer]
+    if not rig then return end
+    rig.root:Hide()
+    if holder and layer:GetParent() ~= holder then layer:SetParent(holder) end
+end
+
+local function deadNow(unit)
+    local d = UnitIsDead(unit)
+    return not secret(d) and d == true
+end
+
+-- unit's health at or under n, into layer's window. No unit or a dead one is
+-- dark. With no holder (the dev suite's sample) a plain health is compared, and
+-- a secret one answers Conditions.SECRET.
+local function driveFixed(unit, holder, layer, n)
+    local gone = (unit == "target" and targetNow() ~= true) or deadNow(unit)
+    local hp = not gone and UnitHealth(unit) or nil
+    if not holder then
+        if gone or hp == nil then return layer:SetAlpha(0) end
+        if secret(hp) then return Conditions.SECRET end
+        layer:SetAlpha(hp <= n and 1 or 0)
+        return
+    end
+    local rig = rigFor(holder, layer)
+    if layer:GetParent() ~= rig.window then
+        layer:SetParent(rig.window)
+        layer:ClearAllPoints()
+        layer:SetAllPoints(holder)
+    end
+    layer:SetAlpha(1)
+    if gone or hp == nil or not fitRig(rig, holder) then
+        rig.root:Hide()
+        return
+    end
+    if secret(hp) then
+        rig.bar:SetMinMaxValues(0, hp)
+        rig.bar:SetValue(n)
+    else
+        -- A plain health compares here; a 0 to 0 bar has no fill to read.
+        rig.bar:SetMinMaxValues(0, 1)
+        rig.bar:SetValue(hp <= n and 1 or 0)
+    end
+    rig.root:Show()
+end
+
+-- unit's health under n% into layer, or with unit "health" at or under n
+-- (driveFixed). No target is no health to be low.
+local function driveHealth(unit, holder, layer, n, mode)
+    if mode == Conditions.HEALTH then return driveFixed(unit, holder, layer, n) end
+    unrig(holder, layer)
     if unit == "target" and targetNow() ~= true then return layer:SetAlpha(0) end
     local curve = belowCurve("health", n)
     if not curve then return layer:SetAlpha(0) end
@@ -1841,26 +1985,33 @@ local function healthDetail(unit)
         if targetNow() ~= true then return out end
     end
     out.pct = answer(UnitHealthPercent(unit, true))
+    out.health = answer(UnitHealth(unit))
     return out
 end
 
--- The target's health is under n% (an execute window). Offered on a spell cast at a
--- unit you pick.
+-- The most a fixed health number may be.
+Conditions.HEALTH_MAX = 999999999
+
+-- The target's health is under n% (an execute window), or at or under n with
+-- unit "health". Offered on a spell cast at a unit you pick.
 Conditions.Register({
     key = "targetLow", moment = "targetLow", actions = glowOnly(), fits = atTarget,
-    param = { min = 1, max = 99, default = 20, unit = "%" },
-    drive = function(_, layer, opts) driveHealth("target", layer, opts.n or 20) end,
+    param = { min = 1, max = 99, default = 20, unit = "%",
+              fixed = { min = 1, max = Conditions.HEALTH_MAX, default = 250000 } },
+    drive = function(holder, layer, opts) return driveHealth("target", holder, layer, opts.n or 20, opts.unit) end,
     detail = function() return healthDetail("target") end,
     events = { game = { "PLAYER_TARGET_CHANGED", { "UNIT_HEALTH", "target" }, { "UNIT_MAXHEALTH", "target" } } },
     secrecy = "client", layer = "any", excludes = {},
     words = { moment = "When my target is below #% health", clause = "my target is below #% health" },
 })
 
--- Your health is under n%: a reason to press a piece you can cast.
+-- Your health is under n%, or at or under n with unit "health": a reason to press
+-- a piece you can cast.
 Conditions.Register({
     key = "playerLow", moment = "playerLow", actions = glowOnly(), fits = castable,
-    param = { min = 1, max = 99, default = 30, unit = "%" },
-    drive = function(_, layer, opts) driveHealth("player", layer, opts.n or 30) end,
+    param = { min = 1, max = 99, default = 30, unit = "%",
+              fixed = { min = 1, max = Conditions.HEALTH_MAX, default = 20000 } },
+    drive = function(holder, layer, opts) return driveHealth("player", holder, layer, opts.n or 30, opts.unit) end,
     detail = function() return healthDetail("player") end,
     events = { game = { { "UNIT_HEALTH", "player" }, { "UNIT_MAXHEALTH", "player" } } },
     secrecy = "client", layer = "any", excludes = {},

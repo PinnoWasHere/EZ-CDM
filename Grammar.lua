@@ -1410,7 +1410,8 @@ end
 -- that can never both be true (Conditions.Excludes).
 local function condSpec(line, entry, kind)
     local ck = entry.cond
-    if line.n ~= nil and not Conditions.NumberFits(ck, line.n) then return nil, "value" end
+    if not Conditions.UnitFits(ck, line.unit) then return nil, "value" end
+    if line.n ~= nil and not Conditions.NumberFits(ck, line.n, line.unit) then return nil, "value" end
     local clauses = line.clauses
     if clauses ~= nil and type(clauses) ~= "table" then return nil, "pair" end
     local seen, client, parts = { [ck] = true }, 0, { Conditions.Get(ck) }
@@ -1421,7 +1422,8 @@ local function condSpec(line, entry, kind)
         if seen[cl.cond] then return nil, "twice" end
         seen[cl.cond] = true
         if kind and not Conditions.FitsKind(cl.cond, kind) then return nil, "kind" end
-        if cl.n ~= nil and not Conditions.NumberFits(cl.cond, cl.n) then return nil, "value" end
+        if not Conditions.UnitFits(cl.cond, cl.unit) then return nil, "value" end
+        if cl.n ~= nil and not Conditions.NumberFits(cl.cond, cl.n, cl.unit) then return nil, "value" end
         parts[#parts + 1] = c
     end
     for i = 1, #parts do
@@ -1436,7 +1438,7 @@ local function condSpec(line, entry, kind)
             if not Conditions.ClientSafe(ck, line.action) then return nil, "secret" end
         end
     end
-    local spec = Conditions.Spec(ck, line.action, { n = line.n,
+    local spec = Conditions.Spec(ck, line.action, { n = line.n, unit = line.unit,
         value = (entry.sound or entry.glow or entry.valued) and line.value or nil,
         style = entry.glow and line.style or nil, bright = entry.glow and line.bright or nil, clauses = clauses })
     return spec
@@ -1496,7 +1498,7 @@ function Grammar.Compile(rules, kind)
             problem({ line = i, code = "value" })
         elseif not entry or (line.clauses ~= nil and not entry.cond) then
             problem({ line = i, code = "pair" })
-        elseif line.n ~= nil and not entry.cond then
+        elseif (line.n ~= nil or line.unit ~= nil) and not entry.cond then
             problem({ line = i, code = "value" })
         elseif not Grammar.Fits(line.action == "flash" and flashKind or kind, line.moment, line.action) then
             problem({ line = i, code = "kind" })
@@ -1644,13 +1646,13 @@ local function condLine(m, a, entry, v)
     if v ~= true and type(v) ~= "table" then return nil end
     local line = { moment = m, action = a }
     if type(v) == "table" then
-        line.n = v.n
+        line.n, line.unit = v.n, v.unit
         if entry.sound then line.value = v.value end
         if entry.glow then line.value, line.style, line.bright = v.value, v.style, v.bright end
         if entry.valued then line.value = v.value end
         if type(v.clauses) == "table" then
             line.clauses = {}
-            for j, cl in ipairs(v.clauses) do line.clauses[j] = { cond = cl.cond, n = cl.n } end
+            for j, cl in ipairs(v.clauses) do line.clauses[j] = { cond = cl.cond, n = cl.n, unit = cl.unit } end
         end
     end
     return line
@@ -1894,6 +1896,10 @@ Grammar.WORDING = {
     dropClause = "remove this part",
     -- Under the number box: its range (%d to %d).
     range = "A whole number from %d to %d.",
+    -- The same for a fixed health number, each number in full ("1", "999,999,999").
+    rangeHealth = "A whole number from %s to %s.",
+    -- The number strip's toggle: a percent of health, or a fixed health number.
+    numberUnits = { percent = "%", health = "health" },
     -- A new line's blanks before a word is picked.
     chooseMoment = "choose a moment",
     chooseWhat = "choose what happens",
@@ -2141,14 +2147,28 @@ end
 -- The number a typed-number word shows: n, else "N" where it is a chip's name.
 Grammar.NUMBER_MARK = "#"
 
+-- A typed number as it reads: in full with its thousands marked ("250,000") for a
+-- fixed health number (unit "health"), else as typed.
+function Grammar.NumberText(n, unit)
+    if unit ~= Conditions.HEALTH or type(n) ~= "number" then return tostring(n) end
+    local s = string.format("%d", n)
+    if not s:find("^%d+$") then return s end
+    local lead = #s % 3
+    if lead == 0 then lead = 3 end
+    return s:sub(1, lead) .. s:sub(lead + 1):gsub("(%d%d%d)", ",%1")
+end
+
 -- A phrase with its power name (%s) and number (#) put in: the powers a piece's spell
--- costs (kind.power), else the player's own. A "%" after the number stays as it is.
-local function fill(phrase, n, kind)
+-- costs (kind.power), else the player's own. A "%" after the number stays as it is,
+-- unless unit is "health": a fixed health number has none.
+local function fill(phrase, n, kind, unit)
     if phrase:find("%s", 1, true) then
         local power = type(kind) == "table" and kind.power or Grammar.PowerName()
         phrase = phrase:gsub("%%s", (power:gsub("%%", "%%%%")))
     end
-    return (phrase:gsub(Grammar.NUMBER_MARK, n ~= nil and tostring(n) or "N"))
+    if unit == Conditions.HEALTH then phrase = phrase:gsub(Grammar.NUMBER_MARK .. "%%", Grammar.NUMBER_MARK) end
+    local text = n ~= nil and Grammar.NumberText(n, unit) or "N"
+    return (phrase:gsub(Grammar.NUMBER_MARK, (text:gsub("%%", "%%%%"))))
 end
 
 -- A phrase in a piece's own words: "buff" reads "debuff" on a piece whose aura is a
@@ -2162,14 +2182,15 @@ end
 Grammar.ForKind = forKind
 
 -- A moment's phrase and what joins it to the action (", " or " "). A moment not
--- picked yet reads as its blank. n is a typed number, "N" on a chip when nil.
-function Grammar.MomentWords(moment, n, kind)
+-- picked yet reads as its blank. n is a typed number, "N" on a chip when nil; unit
+-- "health" reads it as a fixed health number.
+function Grammar.MomentWords(moment, n, kind, unit)
     if moment == nil then return WORDING.chooseMoment, ", " end
     local plain = type(kind) == "table" and kind.noCooldown and WORDING.momentsPlain[moment]
     local totem = type(kind) == "table" and kind.totemTime and WORDING.momentsTotem[moment]
     local phrase = totem or plain or WORDING.moments[moment]
     if not phrase then return tostring(moment), " " end
-    return forKind(fill(phrase, n, kind), kind), WORDING.noComma[moment] and " " or ", "
+    return forKind(fill(phrase, n, kind, unit), kind), WORDING.noComma[moment] and " " or ", "
 end
 
 -- An action's word at a moment: "glow", or "glow until it's back" when a buff wears off.
@@ -2185,11 +2206,11 @@ function Grammar.ActionNames(moment)
     return out
 end
 
--- A condition's clause phrase ("my target is a boss"), n as in MomentWords.
-function Grammar.ClauseWords(key, n, kind)
+-- A condition's clause phrase ("my target is a boss"), n and unit as in MomentWords.
+function Grammar.ClauseWords(key, n, kind, unit)
     local phrase = WORDING.clauses[key]
     if not phrase then return tostring(key) end
-    return forKind(fill(phrase, n, kind), kind)
+    return forKind(fill(phrase, n, kind, unit), kind)
 end
 
 -- ---------------------------------------------------------------------
@@ -2661,10 +2682,12 @@ function Grammar.LeadWords(n) return WORDING.lead:format(Grammar.Seconds(n)) end
 -- A line's moment and clauses as words, capitalized, and its joint.
 local function momentPart(line, kind)
     local ck = Grammar.LineCondition(line, kind)
-    local phrase, joint = Grammar.MomentWords(line.moment, ck and Conditions.NumberOf(ck, line.n), kind)
+    local phrase, joint = Grammar.MomentWords(line.moment, ck and Conditions.NumberOf(ck, line.n, line.unit), kind,
+        line.unit)
     for _, cl in ipairs(ck and type(line.clauses) == "table" and line.clauses or {}) do
         local key = type(cl) == "table" and cl.cond
-        phrase = phrase .. " " .. WORDING.andWord .. " " .. Grammar.ClauseWords(key, Conditions.NumberOf(key, cl.n), kind)
+        phrase = phrase .. " " .. WORDING.andWord .. " "
+            .. Grammar.ClauseWords(key, Conditions.NumberOf(key, cl.n, cl.unit), kind, cl.unit)
     end
     return phrase:sub(1, 1):upper() .. phrase:sub(2), joint
 end
@@ -2717,10 +2740,12 @@ local function fieldOf(line)
     return e and (e.field or e.paint) or nil
 end
 
--- A part's number as it reads: its own, else its condition's default.
-local function partNumber(key, n)
-    if Conditions.Get(key) and Conditions.Get(key).param then return Conditions.NumberOf(key, n) end
-    return n
+-- A part's number as it reads, its own else its condition's default, and a fixed
+-- health number's unit after it.
+local function partNumber(key, n, unit)
+    local text = tostring(n)
+    if Conditions.Get(key) and Conditions.Get(key).param then text = tostring(Conditions.NumberOf(key, n, unit)) end
+    return unit ~= nil and text .. tostring(unit) or text
 end
 
 -- What a line shares with the other actions of its line: moment, number and
@@ -2728,10 +2753,10 @@ end
 function Grammar.RowKey(line)
     if type(line) ~= "table" or line.action == nil then return nil end
     local mk = Grammar.MomentCondition(line.moment)
-    local out = { tostring(line.moment), tostring(mk and partNumber(mk, line.n) or line.n) }
+    local out = { tostring(line.moment), mk and partNumber(mk, line.n, line.unit) or tostring(line.n) }
     for _, cl in ipairs(type(line.clauses) == "table" and line.clauses or {}) do
         local c = type(cl) == "table" and cl.cond
-        out[#out + 1] = tostring(c) .. "=" .. tostring(c and partNumber(c, cl.n))
+        out[#out + 1] = tostring(c) .. "=" .. (c and partNumber(c, cl.n, cl.unit) or tostring(c))
     end
     return table.concat(out, "|")
 end
@@ -2802,11 +2827,11 @@ Grammar.ActionsClash = actionsClash
 local function clientPart(line, kind)
     local ck = Grammar.ClauseRoot(line, kind) or Grammar.MomentCondition(line.moment)
     local c = ck and Conditions.Get(ck)
-    if c and c.secrecy == "client" then return ck, nil end
+    if c and c.secrecy == "client" then return ck, line.n, line.unit end
     local cls = type(line.clauses) == "table" and line.clauses or {}
     local last = cls[#cls]
     c = type(last) == "table" and Conditions.Get(last.cond)
-    if c and c.secrecy == "client" then return last.cond, last.n end
+    if c and c.secrecy == "client" then return last.cond, last.n, last.unit end
 end
 
 -- The actions that may join a line, row (its lines, in reading order), on kind, in
@@ -2822,12 +2847,12 @@ function Grammar.LineActions(kind, row, all)
     local mine = {}
     for _, l in ipairs(row) do mine[l] = true end
     local clauses = type(first.clauses) == "table" and #first.clauses > 0
-    local ck, cn = clientPart(first, kind)
+    local ck, cn, cu = clientPart(first, kind)
     for _, a in ipairs(Grammar.ACTIONS) do
         local here = false
         for _, l in ipairs(row) do here = here or l.action == a end
         if not here and fits(kind, first.moment, a) then
-            local probe = { moment = first.moment, action = a, n = first.n, clauses = first.clauses }
+            local probe = { moment = first.moment, action = a, n = first.n, unit = first.unit, clauses = first.clauses }
             local why
             for _, l in ipairs(row) do
                 if not why and l.action ~= nil and actionsClash(l, probe) then
@@ -2838,7 +2863,7 @@ function Grammar.LineActions(kind, row, all)
             local root = Grammar.ClauseRoot(probe, kind)
             if not why and clauses and not root then why = WORDING.neverClauses end
             if not why and ck and not (root and Conditions.ClientSafe(root, a)) then
-                why = WORDING.neverSecret:format(Grammar.ClauseWords(ck, Conditions.NumberOf(ck, cn), kind))
+                why = WORDING.neverSecret:format(Grammar.ClauseWords(ck, Conditions.NumberOf(ck, cn, cu), kind, cu))
             end
             if not why then
                 local fam = family(Grammar.Canonical(probe, kind))

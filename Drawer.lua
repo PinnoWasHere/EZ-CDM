@@ -924,38 +924,65 @@ end
 local function drop(k)
     local t = slot
     if not t then return end
+    if t.onChip then return t.onChip(k) end
     t.picked = k
     t.onPick(k)
 end
 
+-- The number strip's toggle: a percent, or a fixed health number.
+Drawer.PERCENT = "percent"
 
--- The number strip: Daylight UI's number box, and its range under it.
+-- A typed number: digits, with or without thousands commas ("250,000"). nil for
+-- anything else.
+function Drawer.ParseNumber(text)
+    if type(text) ~= "string" then return nil end
+    text = text:gsub("^%s+", ""):gsub("%s+$", "")
+    if text:find("^%d+$") then return tonumber(text) end
+    -- Commas mark thousands: 1 to 3 digits first, then groups of 3.
+    local first = true
+    for group in (text .. ","):gmatch("([^,]*),") do
+        if not (group:find("^%d%d%d$") or (first and group:find("^%d%d?%d?$"))) then return nil end
+        first = false
+    end
+    if first then return nil end
+    return tonumber((text:gsub(",", "")))
+end
+
+-- The number strip: Daylight UI's number box, and its range under it. A fixed
+-- health number takes Daylight UI's text box instead, wide enough for
+-- "999,999,999", since it may hold commas.
 local function makeNumber(parent)
     local b = CreateFrame("Frame", nil, parent)
     b.box = API.Input(b, { numeric = true, maxLetters = 3 })
     b.box:SetPoint("TOPLEFT", b, "TOPLEFT", 0, 0)
     b.box:SetWidth(b.box:GetHeight() * 3)
+    b.wide = API.Input(b, { maxLetters = #"999,999,999" })
+    b.wide:SetPoint("TOPLEFT", b, "TOPLEFT", 0, 0)
+    b.wide:SetWidth(b.wide:GetHeight() * 6)
+    b.wide:Hide()
     b.range = API.Text(b, "small", "LEFT")
     b.range:SetPoint("TOPLEFT", b.box, "BOTTOMLEFT", 0, -pad())
     -- Enter and a press away both take the box's focus, and that commits it.
     -- Escape takes it too, and writes nothing. A redraw hides the box, which takes
     -- its focus as well; what was typed comes back with the box (numberStrip).
-    b.box:HookScript("OnEditFocusLost", function(self)
-        if b.escaped then
-            b.escaped = nil
-            return
-        end
-        if not self:IsVisible() then
-            b.resume = self:GetText()
-            return
-        end
-        if b.onCommit then b.onCommit(tonumber(self:GetText() or "")) end
-    end)
-    b.box:SetScript("OnEscapePressed", function(self)
-        b.escaped = true
-        self:ClearFocus()
-        if b.onEscape then b.onEscape() end
-    end)
+    for _, box in ipairs({ b.box, b.wide }) do
+        box:HookScript("OnEditFocusLost", function(self)
+            if b.escaped then
+                b.escaped = nil
+                return
+            end
+            if not self:IsVisible() then
+                b.resume, b.resumeIn = self:GetText(), self
+                return
+            end
+            if b.onCommit then b.onCommit(Drawer.ParseNumber(self:GetText())) end
+        end)
+        box:SetScript("OnEscapePressed", function(self)
+            b.escaped = true
+            self:ClearFocus()
+            if b.onEscape then b.onEscape() end
+        end)
+    end
     return b
 end
 
@@ -971,15 +998,25 @@ local function numberStrip(s, def)
     local _, textH = measure(WORDING.range, "small")
     local b = s:Piece("number", makeNumber, inputHeight() + pad() + textH, pad())
     b.onCommit, b.onEscape = nil, nil
-    -- A redraw while the player types keeps what is typed, and the focus.
+    local health = def.unit == ns.Conditions.HEALTH
+    local box = health and b.wide or b.box
+    b.box:SetShown(not health)
+    b.wide:SetShown(health)
+    local shown = Grammar.NumberText(def.current or p.default, def.unit)
+    -- A redraw while the player types keeps what is typed, and the focus. A switch
+    -- between % and health brings the other box, with its own number.
     if b.resume ~= nil and focusedFor == def.id then
-        b.box:SetText(b.resume)
-        b.box:SetFocus()
-    elseif not (b.box:HasFocus() and focusedFor == def.id) then
-        b.box:SetText(tostring(def.current or p.default))
+        box:SetText(b.resumeIn == box and b.resume or shown)
+        box:SetFocus()
+    elseif not (box:HasFocus() and focusedFor == def.id) then
+        box:SetText(shown)
     end
-    b.resume = nil
-    b.range:SetText(WORDING.range:format(p.min, p.max))
+    b.resume, b.resumeIn = nil, nil
+    if health then
+        b.range:SetText(WORDING.rangeHealth:format(Grammar.NumberText(p.min, def.unit), Grammar.NumberText(p.max, def.unit)))
+    else
+        b.range:SetText(WORDING.range:format(p.min, p.max))
+    end
     paint(b.range, badNumber == def.id and "BAD" or "LABEL")
     b.onCommit = function(n)
         if slot ~= def or n == def.current then return end
@@ -1002,8 +1039,8 @@ local function numberStrip(s, def)
     -- It opens with the keyboard, its number picked, ready to type over.
     if focusedFor ~= def.id then
         focusedFor = def.id
-        b.box:SetFocus()
-        b.box:HighlightText()
+        box:SetFocus()
+        box:HighlightText()
     end
     return b
 end
@@ -1020,8 +1057,10 @@ local function fillStrip()
         end
         local pieces = {}
         for _, k in ipairs(slot.keys) do
+            -- A number strip's chips are its % / health toggle, lit on its unit.
+            local lit = slot.kind == "number" and slot.unitChip or slot.current
             pieces[#pieces + 1] = { kind = "chip", text = slot.values[k] or tostring(k), key = k,
-                on = slot.current ~= nil and k == slot.current,
+                on = lit ~= nil and k == lit,
                 onClick = function() drop(k) end }
         end
         if #pieces > 0 then words(s, pieces).choices = true end
@@ -1135,7 +1174,7 @@ local function retarget(line, moment, action, kind)
         if not keepAt then line.at = nil end
     end
     if line.moment == "recast" and moment ~= "recast" then line.at = nil end
-    if moment ~= line.moment then line.n = nil end
+    if moment ~= line.moment then line.n, line.unit = nil, nil end
     line.moment, line.action = moment, action
     if action == "sound" and line.value == nil then line.value = firstSound() end
     local C = ns.Conditions
@@ -1202,13 +1241,29 @@ local function styleChoices()
     return keys, values
 end
 
--- A number word: its strip is Daylight UI's number box. set(r, n) writes it.
-local function numberWord(id, key, n, set, off)
+-- A number word: its strip is Daylight UI's number box. each(r, fn) calls fn on
+-- each part ({ n, unit }: a line or a clause) the word writes. A condition that
+-- takes a fixed health number adds the % / health chips; a switch starts the
+-- part on the new unit's default number.
+local function numberWord(id, key, n, unit, each, off)
     local C = ns.Conditions
-    local now = C.NumberOf(key, n)
-    return word(tostring(now), id, { kind = "number", keys = {}, values = {}, current = now,
-        range = C.Get(key).param, onPick = function(x) edit(function(r) set(r, x) end) end,
-        clear = function() edit(function(r) set(r, nil) end) end }, true, off or "VALUE")
+    if not C.UnitFits(key, unit) then unit = nil end
+    local now = C.NumberOf(key, n, unit)
+    local keys, values = {}, {}
+    if C.Range(key, C.HEALTH) then
+        keys = { Drawer.PERCENT, C.HEALTH }
+        values = { [Drawer.PERCENT] = WORDING.numberUnits.percent, [C.HEALTH] = WORDING.numberUnits.health }
+    end
+    local function write(fn) edit(function(r) each(r, fn) end) end
+    return word(Grammar.NumberText(now, unit), id, { kind = "number", keys = keys, values = values, current = now,
+        unit = unit, unitChip = unit or Drawer.PERCENT, range = C.Range(key, unit),
+        onPick = function(x) write(function(p) p.n = x end) end,
+        onChip = function(u)
+            u = u ~= Drawer.PERCENT and u or nil
+            if u == unit then return end
+            write(function(p) p.n, p.unit = nil, u end)
+        end,
+        clear = function() write(function(p) p.n = nil end) end }, true, off or "VALUE")
 end
 
 -- Each of a row's lines in r, by its line numbers.
@@ -1230,7 +1285,7 @@ local function anyActionClauses(kind, line, before, view)
     local _, actions = wordsFor(kind)
     local can, why = {}, {}
     for _, a in ipairs(line.moment ~= nil and actions[line.moment] or {}) do
-        local probe = { moment = line.moment, action = a, n = line.n, clauses = before }
+        local probe = { moment = line.moment, action = a, n = line.n, unit = line.unit, clauses = before }
         local keys, refused = Grammar.RowClauses(kind, { probe }, view)
         for _, k in ipairs(keys) do can[k] = true end
         for _, r in ipairs(refused) do
@@ -1313,7 +1368,8 @@ end
 -- first sound. One whose words aren't typed yet waits, its Words box open.
 local openBox
 local function addAction(line, a)
-    local new = { moment = line.moment, action = a, n = line.n, at = line.at, clauses = copy(line.clauses) }
+    local new = { moment = line.moment, action = a, n = line.n, unit = line.unit, at = line.at,
+        clauses = copy(line.clauses) }
     if a == "sound" then new.value = firstSound() end
     edit(function(r) r.lines[#r.lines + 1] = new end)
     if Grammar.ValueKind(new.moment, a) ~= "text" then return end
@@ -1682,7 +1738,8 @@ local function sentence(s, kind, rules, row)
     local C = ns.Conditions
     -- The moment's condition takes its number before an action is picked.
     local mk = ck or Grammar.MomentCondition(line.moment)
-    local phrase, joint = Grammar.MomentWords(line.moment, mk and C.Get(mk).param and Grammar.NUMBER_MARK, kind)
+    local mu = mk and C.UnitFits(mk, line.unit) and line.unit or nil
+    local phrase, joint = Grammar.MomentWords(line.moment, mk and C.Get(mk).param and Grammar.NUMBER_MARK, kind, mu)
     local pieces = {}
     local momentDef = {
         kind = "moment", keys = moments, values = momentNames(kind), current = line.moment,
@@ -1691,8 +1748,8 @@ local function sentence(s, kind, rules, row)
             edit(function(r) retargetRow(r, row, m, kind, actions) end)
         end,
         clear = function() edit(function(r) eachOf(r, row, function(l) retarget(l, nil, l.action, kind) end) end) end }
-    local nWord = mk and C.Get(mk).param and numberWord(id .. "n", mk, line.n,
-        function(r, x) eachOf(r, row, function(l) l.n = x end) end, off)
+    local nWord = mk and C.Get(mk).param and numberWord(id .. "n", mk, line.n, mu,
+        function(r, fn) eachOf(r, row, fn) end, off)
     for _, p in ipairs(withNumber(phrase, nWord, function(text)
         return word(text, id .. "moment", momentDef, line.moment ~= nil, off or "when")
     end, off or "when")) do pieces[#pieces + 1] = p end
@@ -1712,10 +1769,12 @@ local function sentence(s, kind, rules, row)
             end,
             clear = function() edit(function(r) eachOf(r, row, function(l) dropClause(l, j) end) end) end }
         local c = C.Get(cl.cond)
-        local w = c and c.param and numberWord(id .. "cn" .. j, cl.cond, cl.n,
-            function(r, x) eachOf(r, row, function(l) l.clauses[j].n = x end) end, off)
+        local cu = c and C.UnitFits(cl.cond, cl.unit) and cl.unit or nil
+        local w = c and c.param and numberWord(id .. "cn" .. j, cl.cond, cl.n, cu,
+            function(r, fn) eachOf(r, row, function(l) fn(l.clauses[j]) end) end, off)
         pieces[#pieces + 1] = { text = " " .. WORDING.andWord .. " ", color = "LABEL" }
-        for _, p in ipairs(withNumber(Grammar.ClauseWords(cl.cond, c and Grammar.NUMBER_MARK, kind), w, function(text)
+        local said = Grammar.ClauseWords(cl.cond, c and Grammar.NUMBER_MARK, kind, cu)
+        for _, p in ipairs(withNumber(said, w, function(text)
             return word(text, id .. "clause" .. j, def, true, off or "when")
         end, off or "when")) do pieces[#pieces + 1] = p end
     end
