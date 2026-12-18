@@ -51,7 +51,7 @@ local function procWorld(opts)
         -- The game's answers on Forever: the talent is passive and its buff is no
         -- spell of yours, so you never cast it (Grammar.Casts).
         C_Spell.IsSpellPassive = function(id) return id == STORMBUFF end
-        _G.IsPlayerSpell = function(id) return id ~= STORMBUFF_AURA end
+        C_SpellBook.IsSpellKnown = function(id, bank) return bank ~= 1 and id ~= STORMBUFF_AURA end
     end, after = function() slide = stub.actionbars.CdmEffects.MakeSlide end })
     if opts.seen then opts.seen(ns, slide) end
     stub.FireEvent("PLAYER_LOGIN")

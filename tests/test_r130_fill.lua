@@ -294,6 +294,40 @@ T.test("shift: a power fill and a plain time-left fill run no ticker", function(
     noErrors()
 end)
 
+T.test("motion: a fill's bar wears the player's Daylight bar animation, power and time-left", function()
+    local w, key = place(EARTH_SHOCK)
+    local DUI = w.DUI
+    local worn = {}
+    local keep = DUI.API.BarMotion
+    DUI.API.BarMotion = function(bar, kind, style, unit)
+        worn[#worn + 1] = { kind = kind, style = style, unit = unit }
+        return keep(bar, kind, style, unit)
+    end
+    -- The harness loads no Unit Frames module, so its settings rows are stood in for.
+    local picks, keepInfo = {}, DUI.API.SettingInfo
+    DUI.API.SettingInfo = function(scope, path)
+        return scope == "UnitFrames" and picks[path] and { value = picks[path] } or keepInfo(scope, path)
+    end
+    mana(w, 0.9)
+    write(w, key, { { moment = "always", action = "fill", value = { source = "power" } } })
+    local last = worn[#worn]
+    T.eq(last and last.kind, "power")
+    T.eq(last.style, "none", "Daylight's default is no animation")
+    T.eq(last.unit, "player")
+    picks["personal.barFx.power.style"] = "tide"
+    write(w, key, { { moment = "always", action = "fill", value = { source = "power", color = "shift" } } })
+    last = worn[#worn]
+    T.eq(last.style, "tide", "the player's power bar pick")
+    T.eq(last.unit, "player")
+    picks["playerCastbar.barFx.style"] = "flow"
+    write(w, key, { { moment = "always", action = "fill", value = { source = "time" } } })
+    last = worn[#worn]
+    T.eq(last.kind, "cast", "a time-left fill follows the cast bar")
+    T.eq(last.style, "flow")
+    DUI.API.BarMotion, DUI.API.SettingInfo = keep, keepInfo
+    noErrors()
+end)
+
 -- ---------------------------------------------------------------------
 -- 3. "And" on cooling down and active
 -- ---------------------------------------------------------------------

@@ -146,7 +146,7 @@ end
 --   opts.hidden   hides the game's buff viewers
 --   opts.db       { dui, ez }: the saved variables of an earlier session (a /reload)
 --   opts.patch    fn(ns), run once EZ-CDM loads, before login
---   opts.known    { [id] = true or false }: the game's IsPlayerSpell for these ids,
+--   opts.known    { [id] = true or false }: the game's C_SpellBook.IsSpellKnown for these ids,
 --                 over the stand-in below (a bug report's answers)
 --   opts.passive  { [id] = true }: more ids IsSpellPassive says yes to
 --   opts.procs    loads Daylight UI's Proc Alerts too
@@ -178,7 +178,7 @@ function W.World(c, opts)
         -- The game's recast answers, as on Forever (Grammar.Casts), approximated from
         -- the client's spell tables, since the fake game has no spellbook.
         --   IsSpellPassive  SpellMisc's passive flag (tests/spell_facts.lua)
-        --   IsPlayerSpell   any known spell but a proc's aura: one SkillLineAbility
+        --   IsSpellKnown    any known spell but a proc's aura: one SkillLineAbility
         --                   doesn't list, one the aura links say a known spell puts
         --                   up, or one of a buff row whose own spell is passive, as
         --                   Improved Stormstrike's buff (test_effects). A passive
@@ -225,18 +225,19 @@ function W.World(c, opts)
                 for _, id in ipairs(r.linkAuras) do harmfulIds[id] = true end
             end
         end
-        local passiveKeep, playerKeep = C_Spell.IsSpellPassive, rawget(_G, "IsPlayerSpell")
+        local passiveKeep, playerKeep = C_Spell.IsSpellPassive, C_SpellBook.IsSpellKnown
         local harmfulKeep = C_Spell.IsSpellHarmful
         local told = opts.known or {}
         C_Spell.IsSpellHarmful = function(id) return harmfulIds[id] == true end
         C_Spell.IsSpellPassive = function(id) return passive[id] == true end
-        _G.IsPlayerSpell = function(id)
+        C_SpellBook.IsSpellKnown = function(id, bank)
+            if bank == 1 then return playerKeep(id, bank) end
             if told[id] ~= nil then return told[id] end
             return stub.knownSpells[id] == true and (passive[id] == true or not notMine[id])
         end
         stub.onReset = stub.onReset or {}
         stub.onReset[#stub.onReset + 1] = function()
-            C_Spell.IsSpellPassive, _G.IsPlayerSpell = passiveKeep, playerKeep
+            C_Spell.IsSpellPassive, C_SpellBook.IsSpellKnown = passiveKeep, playerKeep
             C_Spell.IsSpellHarmful = harmfulKeep
         end
         for _, f in ipairs(fam.GROUP or {}) do

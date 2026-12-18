@@ -43,6 +43,7 @@ Drawer.ADD_GROUP = WORDING.addGroup
 Drawer.ADD_FORM = WORDING.addForm
 Drawer.ADD_RECIPE = WORDING.addRecipe
 Drawer.COPY_REPORT = WORDING.copyReport
+Drawer.OPEN_SETTINGS = WORDING.openSettings
 Drawer.MORE = WORDING.moreActions
 
 -- The strip's heading per kind of word.
@@ -1881,6 +1882,30 @@ local function setGroup(r, k, v)
     if where then r.group.where = v and where or nil else r.group[k] = v or nil end
 end
 
+-- A group word's color (Grammar.GROUP_COLOR) after its words: "in [Daylight's color]",
+-- the pick in its own color. Daylight's color is the card's default; a pick keeps
+-- its opacity, as the card's Color does.
+local function groupColor(k, v)
+    if not Grammar.GROUP_COLOR[k] then return nil end
+    local id = "group:" .. k .. ":color"
+    drawn[id] = true
+    local picked = type(v) == "table" and v or nil
+    local piece = { kind = "value", id = id, word = "color",
+        text = picked and Grammar.Hex(picked) or WORDING.daylightColor, color = picked }
+    local function set(c) edit(function(r) setGroup(r, k, c or true) end) end
+    piece.onClear = picked and function() set(nil) end or nil
+    piece.onClick = function()
+        openMenu(id, { "default", "pick" }, Drawer.COLOR_WORDS, picked == nil and "default" or nil, function(x)
+            if x == "default" then return set(nil) end
+            local start = picked or Bridge.ChainDefault(Grammar.GROUP_COLOR[k])
+            Bridge.PickColor({ start[1], start[2], start[3], start[4] }, function(c)
+                set({ c[1], c[2], c[3], c[4] })
+            end, true)
+        end)
+    end
+    return piece
+end
+
 -- The group keys set on rules, in order.
 local function groupSet(rules)
     local out, group = {}, rules.group or {}
@@ -1933,7 +1958,7 @@ local function groupLines(s, rules)
                 keys[#keys + 1] = x
             end
         end
-        local b = words(s, {
+        local pieces = {
             word(upper(GROUP_VALUES[k]), "group:" .. k, { kind = "group", keys = keys, values = GROUP_VALUES,
                 current = k, follow = function(x) return "group:" .. x end, onPick = function(x)
                     edit(function(r)
@@ -1942,8 +1967,14 @@ local function groupLines(s, rules)
                     end)
                 end,
                 clear = function() edit(function(r) setGroup(r, k, false) end) end }, true),
-            { text = "." },
-        }, { onRemove = function() edit(function(r) setGroup(r, k, false) end) end })
+        }
+        local color = groupColor(k, (rules.group or {})[k])
+        if color then
+            pieces[#pieces + 1] = { text = " " .. WORDING.groupColor .. " " }
+            pieces[#pieces + 1] = color
+        end
+        pieces[#pieces + 1] = { text = "." }
+        local b = words(s, pieces, { onRemove = function() edit(function(r) setGroup(r, k, false) end) end })
         b.group = k
     end
 end
@@ -2134,6 +2165,9 @@ local function addLinks(s, kind, rules)
         end
     end
     if Bridge.CanShowText() then addRare("report", Drawer.COPY_REPORT, copyReport) end
+    if ns.Settings and ns.Settings.CanOpen() then
+        addRare("settings", Drawer.OPEN_SETTINGS, function() ns.Settings.Open() end)
+    end
     onClick.more = moreClick(rare)
     buttonRow(s, onClick)
 end

@@ -26,7 +26,8 @@ TOC_TESTS = ["test_load", "test_hygiene", "test_guards"]
 SWEEP = ["test_sweep_a", "test_sweep_b", "test_sweep_c", "test_sweep_d", "test_sweep_e", "test_sweep_f",
          "test_sweep_g", "test_sweep_h", "test_sweep_i", "test_sweep_j", "test_sweep_k", "test_sweep_l",
          "test_sweep_m", "test_sweep_n", "test_sweep_o", "test_sweep_p", "test_sweep_q", "test_sweep_r",
-         "test_sweep_s", "test_sweep_t", "test_sweep_u", "test_sweep_v", "test_sweep_w", "test_sweep_looks_a", "test_sweep_looks_b"]
+         "test_sweep_s", "test_sweep_s2", "test_sweep_t", "test_sweep_t2", "test_sweep_u", "test_sweep_v", "test_sweep_w", "test_sweep_w2",
+         "test_sweep_kinds", "test_sweep_looks_a", "test_sweep_looks_b"]
 # Every test that opens the drawer and reads or clicks its lines.
 DRAWER = ["test_drawer", "test_panel", "test_engine", "test_flare", "test_grayowned", "test_looks", "test_r130_fill",
           "test_ready_owned", "test_settings", "test_w1fixes", "test_w1fixes2", "test_w2_and_actions", "test_w2_fill"]

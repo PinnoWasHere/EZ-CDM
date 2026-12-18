@@ -155,7 +155,9 @@ local LEFT = {
     ["chain.spacing"] = true, ["chain.grow"] = true, back = true, forward = true,
     alignAcross = true, alignDown = true, gap = true, unhook = true, ["chain.tether"] = true,
 }
--- Numbered gradient rows (barStops.*) and the group background (chain.panel*, CdmCard.lua:514).
+-- Numbered gradient rows (barStops.*) and the group background's finer rows (chain.panel*,
+-- CdmCard.lua:514): padding, border, corners, shadow, glow. Its Show and Color are the
+-- background group word.
 local function left(key)
     return LEFT[key] or key:find("^barStops%.") ~= nil or key:find("^chain%.barStops%.") ~= nil
         or key:find("^chain%.panel") ~= nil
@@ -182,6 +184,7 @@ local BUFF_ROWS = { "buffUp", "upGlow", "buffSound", "activeColor", "noDurationS
 local function cardRows(G, AB, id)
     local group = {}
     for i, word in ipairs(G.GROUP) do group[G.CHAIN[i]] = word end
+    for word, f in pairs(G.GROUP_COLOR) do group[f] = word end
     local Ed = AB.CdmEditor
     Ed.Select(id)
     if Ed.Selected() ~= id then error("the editor won't pick " .. tostring(id)) end
@@ -998,11 +1001,14 @@ SW.GROUPS = {
     p = { "PALADIN:hidden" },
     q = { "HUNTER:hidden" },
     r = { "PRIEST:hidden" },
-    s = { "PALADIN:bars", "SHAMAN:bars" },
-    t = { "MAGE:bars", "PRIEST:bars" },
+    s = { "PALADIN:bars" },
+    s2 = { "SHAMAN:bars" },
+    t = { "MAGE:bars" },
+    t2 = { "PRIEST:bars" },
     u = { "WARLOCK:bars" },
     v = { "WARRIOR:hidden" },
-    w = { "ROGUE:hidden", "ROGUE:bars" },
+    w = { "ROGUE:hidden" },
+    w2 = { "ROGUE:bars" },
     x = { "HUNTER:bars" },
 }
 

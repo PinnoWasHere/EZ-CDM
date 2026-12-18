@@ -736,6 +736,12 @@ local function fill(target, on, opts)
         f.painted = painted
     end
     f.lit, f.key, f.source, f.shape, f.dir, f.shift = true, opts.key, source, shape, dir, shift or nil
+    -- Wears the player's own Daylight bar animation (their power or cast bar's pick).
+    local pick = source .. ":" .. Bridge.BarMotionPick(source)
+    if f.motionPick ~= pick then
+        f.motionPick = pick
+        Bridge.BarMotion(bar, source)
+    end
     for s, set in pairs(fillsBy) do set[f] = s == source or nil end
     listenFills()
     if source == "time" then

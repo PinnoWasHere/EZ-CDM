@@ -890,7 +890,7 @@ T.test("drawer strip: lists exactly what Grammar.Words allows, the current one l
     T.eq(#strip(Drawer).keys, 0, "the see-through amount is a box, not chips")
     T.truthy(stub.focus and stub.focus.piece.word == "fade", "its box has the keyboard")
     addLink(Drawer, "group"):Click()
-    T.eq(keysText(strip(Drawer).keys), "combat target group mounted where:instance where:world keep", "every group word")
+    T.eq(keysText(strip(Drawer).keys), "combat target group mounted where:instance where:world keep background", "every group word")
     addLink(Drawer, "form"):Click()
     T.eq(keysText(strip(Drawer).keys), keysText(kind.forms), "the stances it can hide in")
     -- A bar: gray isn't offered on cooldown.
@@ -1231,13 +1231,73 @@ T.test("drawer group words: shown only when set; + a rule for its whole group ad
     T.eq(chainOf(k.rage).where, "instance")
     T.eq(blocksWith(Drawer, "group")[1].said, "Only in dungeons and raids.")
     blocksWith(Drawer, "group")[1].tokens[1]:Click()
-    T.eq(keysText(strip(Drawer).keys), "combat target group mounted where:instance where:world keep",
+    T.eq(keysText(strip(Drawer).keys), "combat target group mounted where:instance where:world keep background",
         "the panel's column order, the current one lit")
     T.truthy(strip(Drawer).chip["where:instance"].on)
     pick(Drawer, "where:world")
     T.eq(chainOf(k.rage).where, "world")
     addLink(Drawer, "group"):Click()
-    T.eq(keysText(strip(Drawer).keys), "combat target group mounted keep", "one where at a time")
+    T.eq(keysText(strip(Drawer).keys), "combat target group mounted keep background", "one where at a time")
+    noErrors()
+end)
+
+T.test("drawer group background: on in Daylight's color, a pick with its opacity, and the card agrees", function()
+    local _, ns, Drawer, AB, k, set, Ed = editorWorld()
+    local D = AB.CdmData
+    local function block()
+        for _, b in ipairs(blocksWith(Drawer, "group")) do
+            if b.group == "background" then return b end
+        end
+    end
+    local function said() return block().said end
+    local function colorWord()
+        for _, t in ipairs(block().tokens) do
+            if t.piece and t.piece.word == "color" then return t end
+        end
+    end
+    -- The card's own color, set while the background is off, stays through an EZ-CDM write.
+    D.SetChainValue(set, k.clap, "panelColor", { 0, 0, 1, 0.3 })
+    Ed.Select(k.clap)
+    addLink(Drawer, "group"):Click()
+    pick(Drawer, "target")
+    T.deq(D.ChainValue(set, k.clap, "panelColor"), { 0, 0, 1, 0.3 }, "off: the card's color is left alone")
+    D.SetChainValue(set, k.clap, "panelColor", D.CHAIN.panelColor)
+    addLink(Drawer, "group"):Click()
+    pick(Drawer, "background")
+    T.eq(D.ChainValue(set, k.clap, "panel"), true, "the card's Show")
+    T.deq(D.ChainValue(set, k.clap, "panelColor"), D.CHAIN.panelColor, "Daylight's color")
+    T.eq(said(), "Put a background behind the group in Daylight's color.")
+    T.deq(ns.Draft.Rules(k.clap).group.background, true)
+    -- A pick from Daylight UI's picker, with its opacity bar.
+    local keepPicker = rawget(_G, "ColorPickerFrame")
+    local info
+    _G.ColorPickerFrame = { SetupColorPickerAndShow = function(_, t) info = t end,
+        GetColorRGB = function() return 1, 0, 0 end, GetColorAlpha = function() return 0.5 end,
+        HookScript = function() end }
+    local ok, err = pcall(function()
+        colorWord():Click()
+        pick(Drawer, "pick")
+        T.truthy(info and info.hasOpacity, "the picker opens with its opacity bar")
+        info.swatchFunc()
+        T.deq(D.ChainValue(set, k.clap, "panelColor"), { 1, 0, 0, 0.5 }, "the card's Color, opacity kept")
+        T.eq(said(), "Put a background behind the group in #FF0000.")
+        T.deq(ns.Draft.Rules(k.clap).group.background, { 1, 0, 0, 0.5 }, "read back from the card")
+    end)
+    _G.ColorPickerFrame = keepPicker
+    assert(ok, err)
+    -- Back to Daylight's color.
+    colorWord():Click()
+    pick(Drawer, "default")
+    T.deq(D.ChainValue(set, k.clap, "panelColor"), D.CHAIN.panelColor)
+    T.eq(said(), "Put a background behind the group in Daylight's color.")
+    -- A color the card picks reads in the sentence; taking the sentence out turns
+    -- the background off and leaves the color to the card.
+    D.SetChainValue(set, k.clap, "panelColor", { 0, 1, 0, 0.8 })
+    Drawer.Refresh()
+    T.eq(said(), "Put a background behind the group in #00FF00.")
+    block().remove:Click()
+    T.eq(D.ChainValue(set, k.clap, "panel"), false, "off")
+    T.deq(D.ChainValue(set, k.clap, "panelColor"), { 0, 1, 0, 0.8 }, "the card keeps its color")
     noErrors()
 end)
 
@@ -1685,7 +1745,7 @@ T.test("drawer buttons: ••• holds the rare actions that apply, in order", 
         if r and r:IsShown() and r.key ~= nil then keys[#keys + 1] = r.key end
     end
     W.CloseMenu()
-    T.eq(table.concat(keys, " "), "group form report", "a warrior has stances, so form too")
+    T.eq(table.concat(keys, " "), "group form report settings", "a warrior has stances, so form too; settings last")
     noErrors()
 end)
 
@@ -1772,7 +1832,7 @@ T.test("drawer polish: the group words' panel holds every row inside its width",
     addLink(Drawer, "group"):Click()
     local P = Drawer.Panel()
     local width = P.Frame():GetWidth()
-    T.truthy(#P.Rows() == 7, "every group word")
+    T.truthy(#P.Rows() == 8, "every group word")
     for _, r in ipairs(P.Rows()) do
         local _, _, _, x = r:GetPoint(1)
         T.truthy(x + r:GetWidth() <= width + 0.5, stub.Text(r.text) .. " inside the panel")

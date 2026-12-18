@@ -278,8 +278,10 @@ function Report.Collect()
     end
     local known, passive = {}, {}
     local S = type(C_Spell) == "table" and C_Spell or {}
+    -- The player's spell book, as Grammar.Casts asks it.
+    local book = type(C_SpellBook) == "table" and C_SpellBook or {}
     for _, id in ipairs(sortedKeys(askedIds(srcPieces))) do
-        local k = call(IsPlayerSpell, id)
+        local k = call(book.IsSpellKnown, id)
         if k ~= nil then known[#known + 1] = k and id or -id end
         if call(S.IsSpellPassive, id) == true then passive[#passive + 1] = id end
     end

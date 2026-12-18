@@ -514,7 +514,8 @@ local function cardMoments(G, kind)
 end
 
 -- A layout with one piece of each kind, drawn once. hidden = the game's buff rows
--- set to Hidden in Edit Mode, so no buff can be told up or down.
+-- set to Hidden in Edit Mode, so no game item tells a buff up or down; Daylight UI's
+-- holder tells it by its own button (CdmAuras.CanSay).
 local function pieceWorld(hidden)
     local DUI, ns, G, AB = world()
     local D = AB.CdmData
@@ -530,7 +531,7 @@ local function pieceWorld(hidden)
     D.AddPiece(set, k.own, "icon", 200, 0)
     D.AddPiece(set, k.weapon, "icon", 300, 0)
     if hidden then
-        -- Battle Shout stands for a buff nothing can track. Daylight UI 2.4.0 counts anyone's
+        -- Battle Shout stands for a buff no game item tracks. Daylight UI counts anyone's
         -- Battle Shout on its holder (CdmAuras A.AnyCaster), so that is off here.
         AB.CdmAuras.AnyCaster = function() return false end
         CW.Setting("BuffIconCooldownViewer", "VisibleSetting", Enum.CooldownViewerVisibleSetting.Hidden)
@@ -662,11 +663,11 @@ end
 -- Runs fn with the game's answers: passive and player are { [id] = true } (nil
 -- leaves that call out of the game).
 local function withSpellAnswers(passive, player, fn)
-    local keepPassive, keepPlayer = C_Spell.IsSpellPassive, rawget(_G, "IsPlayerSpell")
+    local keepPassive, keepPlayer = C_Spell.IsSpellPassive, C_SpellBook.IsSpellKnown
     C_Spell.IsSpellPassive = passive and function(id) return passive[id] == true end or nil
-    _G.IsPlayerSpell = player and function(id) return player[id] == true end or nil
+    C_SpellBook.IsSpellKnown = player and function(id, bank) return bank ~= 1 and player[id] == true end or nil
     local ok, err = pcall(fn)
-    C_Spell.IsSpellPassive, _G.IsPlayerSpell = keepPassive, keepPlayer
+    C_Spell.IsSpellPassive, C_SpellBook.IsSpellKnown = keepPassive, keepPlayer
     assert(ok, err)
 end
 
@@ -717,12 +718,25 @@ T.test("grammar: Casts reads the game's answers and stays quiet on a secret one"
         T.eq(G.Casts(2), true, "the player's")
         T.eq(G.Casts(3), false, "not the player's")
     end)
-    withSpellAnswers({}, nil, function() T.isnil(G.Casts(2), "no IsPlayerSpell: the game won't say") end)
-    local keep = rawget(_G, "IsPlayerSpell")
-    _G.IsPlayerSpell = function() return stub.Secret(true) end
+    withSpellAnswers({}, nil, function() T.isnil(G.Casts(2), "no IsSpellKnown: the game won't say") end)
+    local keep = C_SpellBook.IsSpellKnown
+    C_SpellBook.IsSpellKnown = function() return stub.Secret(true) end
     local ok, err = pcall(function() T.isnil(G.Casts(2), "a secret answer says nothing") end)
-    _G.IsPlayerSpell = keep
+    -- The player's own book only, as IsPlayerSpell asked: a pet's spell is not yours.
+    local asked = {}
+    C_SpellBook.IsSpellKnown = function(id, bank)
+        asked[#asked + 1] = { id, bank }
+        return bank == 1
+    end
+    local ok2, err2 = pcall(function()
+        T.eq(G.Casts(17253), false, "a pet's spell")
+        T.eq(#asked, 1)
+        T.eq(asked[1][1], 17253, "by spell id")
+        T.isnil(asked[1][2], "the player's book (the default bank)")
+    end)
+    C_SpellBook.IsSpellKnown = keep
     assert(ok, err)
+    assert(ok2, err2)
     noErrors()
 end)
 
@@ -945,9 +959,30 @@ local PLAYER_MOMENTS = {
 local PLAYER_ACTIONS = { fade = "fade", gray = "turn gray", color = "keep its color" }
 local PLAYER_GROUP = {
     combat = "only show it in combat", target = "only when I have a target", group = "only in a group",
-    mounted = "hide it while mounted",
+    mounted = "hide it while mounted", background = "put a background behind the group",
 }
 local PLAYER_WHERE = { instance = "only in dungeons and raids", world = "only in the open world" }
+
+T.test("grammar group background: Daylight's color, a pick saved as the card saves it, and a bad color", function()
+    local _, _, G, AB = world()
+    local D = AB.CdmData
+    T.deq(G.Compile({ group = { background = true } }).chain, { panel = true }, "Daylight's color")
+    T.deq(G.Compile({ group = { background = { 1, 0, 0 } } }).chain, { panel = true, panelColor = { 1, 0, 0, 1 } },
+        "no alpha is solid, as CdmData saves it")
+    T.deq(G.Compile({ group = { background = { 1, 0, 0, 2 } } }).chain.panelColor, { 1, 0, 0, 1 }, "alpha held to 1")
+    local def = D.CHAIN.panelColor
+    T.deq(G.Compile({ group = { background = { def[1], def[2], def[3], def[4] } } }).chain, { panel = true },
+        "the default color is Daylight's color")
+    local _, p = G.Compile({ group = { background = "red" } })
+    T.eq(codes(p), "group background: value")
+    T.eq(D.SavedChainValue("panelColor", { 1, 0, 0 })[4], 1, "Daylight UI's own rule agrees")
+    -- Read back: on with the default reads true, on with a pick reads the pick, off
+    -- reads nothing whatever its color.
+    T.eq(G.Decompile({ chain = { panel = true } }).group.background, true)
+    T.deq(G.Decompile({ chain = { panel = true, panelColor = { 0, 1, 0, 0.5 } } }).group.background, { 0, 1, 0, 0.5 })
+    T.isnil(G.Decompile({ chain = { panelColor = { 0, 1, 0, 0.5 } } }).group.background)
+    noErrors()
+end)
 
 T.test("grammar wording: every moment, action, group and form word reads as the spec's table", function()
     local _, _, G = world()
@@ -1320,7 +1355,8 @@ local LEFT = {
 local LEFT_PATTERNS = {
     { "^barStops%.", "bar colors" },
     { "^chain%.barStops%.", "bar colors" },
-    { "^chain%.panel", "look: the group's background (CdmCard.lua:514)" },
+    -- The background's finer rows: its padding, border, corners, shadow and glow.
+    { "^chain%.panel", "look: the group background's finer rows (CdmCard.lua:514)" },
 }
 local function leftWhy(key)
     if LEFT[key] then return LEFT[key] end
@@ -1438,6 +1474,7 @@ end
 -- The card's words for a piece, as wordsOf prints them, and the departures taken.
 local function cardWords(G, AB, id)
     for i, word in ipairs(G.GROUP) do CARD_GROUP[G.CHAIN[i]] = word end
+    for word, f in pairs(G.GROUP_COLOR) do CARD_GROUP[f] = word end
     local on = cardRows(AB, id)
     local why = exceptions(G, AB, id, on)
     local offered = {}

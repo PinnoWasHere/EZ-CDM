@@ -230,6 +230,12 @@ T.test("tour: each step lights an EZ-CDM part that is on screen, on the demo spe
         local text = type(step.text) == "function" and step.text() or step.text
         T.truthy(type(title) == "string" and title ~= "", step.id .. ": a title")
         T.truthy(type(text) == "string" and text ~= "", step.id .. ": a text")
+        if step.id == "more" then
+            local W2 = ns.Grammar.WORDING
+            for _, word in ipairs({ W2.moreActions, W2.addGroup, W2.addForm, W2.copyReport, W2.openSettings }) do
+                T.truthy(text:find(word, 1, true), "more: names " .. word)
+            end
+        end
         DUI.Tour.Next(); stub.RunTimers()
     end
     T.falsy(ours(ns), "Done after the last")

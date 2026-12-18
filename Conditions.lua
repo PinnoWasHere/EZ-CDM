@@ -1763,9 +1763,8 @@ Conditions.Register({
         return { aura = id, charges = left == nil and Conditions.SECRET or left, secrecy = logged(secrecy) }
     end,
     events = { game = { { "UNIT_AURA", "player" } }, daylight = { "buffUp", "buffDown", "changed" } },
-    -- It reads the aura up itself, so it is true only while the buff shows. Layer "buff"
-    -- would also ask Daylight UI's buff state, which can't tell on an aura-and-cooldown
-    -- holder (Lightning Shield).
+    -- It reads the aura up itself, so it is true only while the buff shows, and needs
+    -- no buff state of Daylight UI's.
     secrecy = "plain", layer = "any", excludes = {},
     words = { moment = "When charges are down to #", clause = "charges are down to #" },
 })

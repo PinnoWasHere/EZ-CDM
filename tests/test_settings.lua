@@ -2,7 +2,7 @@ local stub = require("stub")
 local CW = require("cdmworld")
 
 -- EZ-CDM/Settings.lua: EZ-CDM's own page in its section under /dui's Plugins,
--- saved in EZCDMDB.settings and read live. News.lua: What's New in Daylight UI's
+-- the module's own Daylight UI settings (profile, Reset), read live. News.lua: What's New in Daylight UI's
 -- own window, once after an update. Update.lua: the newer-version notice over
 -- addon messages to the guild, the group and Battle.net friends.
 
@@ -83,6 +83,10 @@ local function row(DUI, label)
     end
 end
 
+-- A pick on a row as the options window makes it, and a row's value as it shows.
+local function pick(DUI, item, v) return DUI.Options.Set(page(DUI), item, v) end
+local function shown(DUI, item) return DUI.Options.Getter(page(DUI))(item.key) end
+
 local function chatLines()
     local out = {}
     for _, line in ipairs(stub.chat) do
@@ -152,27 +156,66 @@ T.test("settings: every label is 4 words or fewer, every tooltip short", functio
     T.truthy(n >= 5, "the rows were counted")
 end)
 
-T.test("settings: a row reads and writes EZCDMDB.settings, defaults unsaved", function()
+T.test("settings: a row saves in Daylight UI's profile, never in EZCDMDB", function()
     local DUI, _, S = world()
     local sounds = row(DUI, S.LABELS.sounds)
     T.truthy(sounds, "the sounds row")
-    T.eq(sounds.get(), true, "on before anything is saved")
-    T.isnil(EZCDMDB.settings and EZCDMDB.settings.sounds, "a default isn't written")
-    sounds.set(false)
-    T.eq(EZCDMDB.settings.sounds, false, "saved in EZCDMDB")
+    T.eq(sounds.key, "sounds", "saved by key")
+    T.eq(shown(DUI, sounds), true, "on before anything is saved")
+    pick(DUI, sounds, false)
     T.eq(S.Get("sounds"), false)
-    T.eq(sounds.get(), false, "the row reads it back")
-    sounds.set(true)
-    T.isnil((EZCDMDB.settings or {}).sounds, "back to the default: nothing saved")
+    T.eq(DUI.API.For("EZ-CDM").Get("EZ-CDM", "sounds"), false, "me.Get sees it")
+    T.eq(shown(DUI, sounds), false, "the row reads it back")
+    T.isnil(EZCDMDB.settings, "nothing in EZCDMDB")
+    pick(DUI, sounds, true)
+    T.eq(S.Get("sounds"), true)
     local drawer = row(DUI, S.LABELS.drawer)
-    T.eq(drawer.get(), "last")
+    T.eq(shown(DUI, drawer), "last")
     T.deq(drawer.order, { "last", "open", "closed" }, "the choices in order")
 end)
 
-T.test("settings: values saved before the move still read", function()
-    local DUI, _, S = world({ settings = { sounds = false, drawer = "closed" } })
-    T.eq(row(DUI, S.LABELS.sounds).get(), false)
-    T.eq(row(DUI, S.LABELS.drawer).get(), "closed")
+T.test("settings: values saved before 2.2.0 move into the profile at login, once", function()
+    local DUI, _, S = world({ settings = { sounds = false, drawer = "closed", startBlock = true, more = true } })
+    T.eq(row(DUI, S.LABELS.sounds) and shown(DUI, row(DUI, S.LABELS.sounds)), false)
+    T.eq(shown(DUI, row(DUI, S.LABELS.drawer)), "closed")
+    T.eq(S.Get("sounds"), false)
+    T.isnil(EZCDMDB.settings, "the old table is gone, a default and an unknown key with it")
+    local me = DUI.API.For("EZ-CDM")
+    T.eq(me.Get("EZ-CDM", "drawer"), "closed", "in the profile")
+    noErrors()
+end)
+
+T.test("settings: a value that can't move yet is read from EZCDMDB, never lost", function()
+    local DUI, _, S = world({ settings = { sounds = false } })
+    EZCDMDB.settings = { sounds = false, drawer = "open" }
+    local me = DUI.API.For("EZ-CDM")
+    local set = me.Set
+    me.Set = function() return false end
+    T.falsy(S.Move(), "not moved")
+    me.Set = set
+    T.eq(S.Get("drawer"), "open", "read from the old table")
+    T.truthy(S.Move(), "moved on the next try")
+    T.eq(S.Get("drawer"), "open", "now from the profile")
+    T.isnil(EZCDMDB.settings)
+end)
+
+T.test("settings: search words, a title switch on the sounds card, and a link that opens the page", function()
+    local DUI, _, S = world()
+    for _, g in ipairs(S.GROUPS) do
+        for _, item in ipairs(g.items) do
+            if item.type ~= "text" then T.truthy(item.search, "search words on " .. tostring(item.label)) end
+        end
+    end
+    local sounds
+    for _, g in ipairs(page(DUI).groups) do if g.switch == "sounds" then sounds = g end end
+    T.truthy(sounds, "the sounds card carries its switch")
+    local opened
+    local open = DUI.API.OpenOptions
+    DUI.API.OpenOptions = function(where, setting) opened = { where, setting }; return true end
+    T.truthy(S.Open("sounds"))
+    T.deq(opened, { PAGE, "sounds" })
+    DUI.API.OpenOptions = open
+    noErrors()
 end)
 
 -- ---------------------------------------------------------------------
@@ -184,21 +227,21 @@ T.test("settings: the start block follows its switch live, editor open or not", 
     local show = row(DUI, S.LABELS.startBlock)
     T.truthy(AB.CdmEditor.Open()); stub.RunTimers()
     T.truthy(ns.Start.Shown(), "shown by default")
-    show.set(false)
+    pick(DUI, show, false)
     T.falsy(ns.Start.Shown(), "hidden the moment it's switched off")
     AB.CdmEditor.Draw(); stub.RunTimers()
     T.falsy(ns.Start.Shown(), "a redraw keeps it hidden")
     AB.CdmEditor.Close(); stub.RunTimers()
     T.truthy(AB.CdmEditor.Open()); stub.RunTimers()
     T.falsy(ns.Start.Shown(), "the next open leaves it off")
-    show.set(true)
+    pick(DUI, show, true)
     T.truthy(ns.Start.Shown(), "back the moment it's switched on")
     noErrors()
 end)
 
 T.test("settings: the drawer starts open, closed, or as it was left", function()
     local DUI, ns, S, AB = world()
-    local pick = row(DUI, S.LABELS.drawer)
+    local pickRow = row(DUI, S.LABELS.drawer)
     local function reopen()
         AB.CdmEditor.Close(); stub.RunTimers()
         T.truthy(AB.CdmEditor.Open()); stub.RunTimers()
@@ -207,15 +250,15 @@ T.test("settings: the drawer starts open, closed, or as it was left", function()
     T.truthy(AB.CdmEditor.Open()); stub.RunTimers()
     ns.Drawer.SetExpanded(false)
     T.falsy(reopen(), "as left: still folded")
-    pick.set("open")
+    pick(DUI, pickRow, "open")
     T.truthy(reopen(), "open: opens folded or not")
     ns.Drawer.SetExpanded(false)
     T.truthy(reopen(), "open again next time")
-    pick.set("closed")
+    pick(DUI, pickRow, "closed")
     T.falsy(reopen(), "closed")
     ns.Drawer.SetExpanded(true)
     T.falsy(reopen(), "closed again next time")
-    pick.set("last")
+    pick(DUI, pickRow, "last")
     ns.Drawer.SetExpanded(true)
     T.truthy(reopen(), "as left: open")
     noErrors()
@@ -232,7 +275,7 @@ T.test("settings: sounds off silences the fall-off sound and the drawer's previe
     ns.Bridge.PreviewAlert(key)
     T.eq(#played, 1, "on: plays")
     T.eq(#sampled, 1, "on: previews")
-    row(DUI, S.LABELS.sounds).set(false)
+    pick(DUI, row(DUI, S.LABELS.sounds), false)
     ns.Bridge.PlayAlert(key)
     ns.Bridge.PreviewAlert(key)
     T.eq(#played, 1, "off: no fall-off sound")
@@ -463,7 +506,7 @@ end)
 
 T.test("update: the notice off sends and hears nothing", function()
     local DUI, ns, S = world(nil, { friends = { { id = 31 } } })
-    row(DUI, S.LABELS.updateCheck).set(false)
+    pick(DUI, row(DUI, S.LABELS.updateCheck), false)
     comms.sent, comms.friendSent = {}, {}
     ns.Update.Say("GUILD")
     ns.Update.TellFriends()

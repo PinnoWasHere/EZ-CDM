@@ -306,6 +306,21 @@ local function planFor(key, rules, g)
             grouped = true
         end
     end
+    -- A group word's color, only while the word is on: off, the card keeps its own.
+    for i, word in ipairs(Grammar.GROUP) do
+        local f = Grammar.GROUP_COLOR[word]
+        if f and want[Grammar.CHAIN[i]] == true then
+            local def = Bridge.ChainDefault(f)
+            local old, new = chain[f], want[f]
+            if same(old, def) then old = nil end
+            if not same(old, new) then
+                local value = new
+                if value == nil then value = def end
+                op(1, "group", f, old, new, function() return Bridge.SetChainValue(g, key, f, value) end)
+                grouped = true
+            end
+        end
+    end
     local shared = grouped and sharedNote(key, g)
     if shared then note("shared", shared) end
 

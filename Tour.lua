@@ -425,7 +425,7 @@ Tour.STEPS = {
       title = WORDS.more.title,
       text = function()
           return WORDS.more.text:format(pop(WORDING.moreActions), pop(WORDING.addGroup), pop(WORDING.addForm),
-              pop(WORDING.copyReport))
+              pop(WORDING.copyReport), pop(ns.Drawer.OPEN_SETTINGS))
       end,
       enter = pickTheDemo,
       part = addLink("more"),

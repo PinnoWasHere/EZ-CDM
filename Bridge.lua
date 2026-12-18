@@ -168,7 +168,6 @@ Bridge.NEEDS = {
     "DaylightUI.Widgets.Round",
     "DaylightUI.Widgets.MENU_DROP",
     "DaylightUI.Style.Upper",
-    "DaylightUI.Motion.SlideIn",
     "DaylightUI.Motion.EscapeFor",
     "DaylightUI.Motion.EscapeShown",
     "DaylightUI.Win.Keys",
@@ -952,8 +951,12 @@ function Bridge.Round(parent, layer) return call("DaylightUI.Widgets.Round", par
 function Bridge.MenuDrop() return Bridge.Resolve("DaylightUI.Widgets.MENU_DROP") end
 -- A heading's text in capitals, as the menu's heading rows show it.
 function Bridge.Upper(text) return call("DaylightUI.Style.Upper", text) end
--- Fades frame in while it glides from dx, dy back to rest (visual only).
-function Bridge.SlideIn(frame, dx, dy, dur) return call("DaylightUI.Motion.SlideIn", frame, dx, dy, dur) end
+-- Fades frame in while it glides from dx, dy back to rest (visual only): API.SlideIn (1.32).
+function Bridge.SlideIn(frame, dx, dy, dur)
+    local API = _G.DaylightUI and _G.DaylightUI.API
+    if not (API and API.SlideIn) then return false end
+    return API.SlideIn(frame, dx, dy, dur)
+end
 -- A hidden stand-in in the game's Escape list; close() runs when Escape hides it.
 -- Bridge.EscapeShown(esc, on) shows it while the panel is open.
 function Bridge.EscapeFor(close) return call("DaylightUI.Motion.EscapeFor", close) end
@@ -1414,6 +1417,37 @@ function Bridge.BarColor(bar, color)
     if type(color) ~= "table" then return call("DaylightUI.Style.PaintAccentBar", bar) end
     call("DaylightUI.Style.SetBarGradient", bar, false)
     return call("DaylightUI.Style.SetBarColor", bar, color[1], color[2], color[3])
+end
+
+-- The bar animation (Flow, Tide...) a fill wears: the one the player picked in Daylight UI
+-- for the bar it looks like, their power bar for a power fill and their cast bar for a
+-- time-left fill. "By power type" is Flow, as Daylight UI shows it. Returns the style key
+-- worn, "none" when there is none or motion is off. API.BarMotion, API.SettingInfo (1.32, 1.26).
+local MOTION_ROWS = {
+    power = { "power", "personal.barFx.power.style" },
+    time = { "cast", "playerCastbar.barFx.style" },
+}
+function Bridge.BarMotionPick(source)
+    local API = _G.DaylightUI and _G.DaylightUI.API
+    local row = MOTION_ROWS[source]
+    if not (API and API.SettingInfo and row) then return "none" end
+    local info = API.SettingInfo("UnitFrames", row[2])
+    local pick = type(info) == "table" and info.value or "none"
+    if pick == "auto" then pick = "flow" end
+    return type(pick) == "string" and pick or "none"
+end
+
+-- Puts that animation on f's bar for a fill from source. Returns the style key worn.
+function Bridge.BarMotion(bar, source)
+    local API = _G.DaylightUI and _G.DaylightUI.API
+    local row = MOTION_ROWS[source]
+    if not (API and API.BarMotion and row) then return "none" end
+    local style = Bridge.BarMotionPick(source)
+    if not API.BarMotion(bar, row[1], style, row[1] == "power" and "player" or nil) then
+        style = "none"
+        API.BarMotion(bar, row[1], "none")
+    end
+    return style
 end
 
 -- A Daylight UI bar made ready for a color that shifts with the amount: gradient off,

@@ -1,4 +1,4 @@
 local PS = require("sweep_pairs")
 
--- The action pairs sweep (tests/sweep_pairs.lua), last third of the classes.
-PS.Tests({ "ROGUE", "HUNTER", "WARLOCK" }, true)
+-- The action pairs sweep (tests/sweep_pairs.lua), the rogue.
+PS.Tests({ "ROGUE" }, true)

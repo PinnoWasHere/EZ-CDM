@@ -32,11 +32,15 @@ Grammar.SHOWS = { "both", "cooldown", "buff" }
 -- Group words in their canonical order: true turns one on, and where takes
 -- "instance" or "world". false and "any" are Daylight UI's defaults. keep is the
 -- group's Slide over turned off (chain collapse = false, CdmCard.lua:724-725).
-Grammar.GROUP = { "combat", "target", "group", "mounted", "where", "keep" }
+-- background is Daylight UI's group background (chain panel, CdmCard.lua:559): true
+-- in Daylight's color, or a color { r, g, b, a } saved as the chain's panelColor.
+Grammar.GROUP = { "combat", "target", "group", "mounted", "where", "keep", "background" }
 Grammar.WHERE = { "instance", "world" }
 -- Each group word's chain field, where it isn't the word itself, and the chain
 -- fields in word order.
-Grammar.GROUP_FIELD = { keep = "collapse" }
+Grammar.GROUP_FIELD = { keep = "collapse", background = "panel" }
+-- A group word's color field, written only while the word is on.
+Grammar.GROUP_COLOR = { background = "panelColor" }
 Grammar.CHAIN = {}
 for i, word in ipairs(Grammar.GROUP) do Grammar.CHAIN[i] = Grammar.GROUP_FIELD[word] or word end
 
@@ -251,6 +255,15 @@ end
 
 local function sameRGB(a, b) return a[1] == b[1] and a[2] == b[2] and a[3] == b[3] end
 
+-- A color with alpha as Daylight UI saves a group's (CdmData check): alpha 0 to 1,
+-- 1 when missing. nil when c is no color.
+local function alphaColor(c)
+    if not isRGB(c) or (c[4] ~= nil and type(c[4]) ~= "number") then return nil end
+    return { c[1], c[2], c[3], math.max(0, math.min(1, c[4] or 1)) }
+end
+
+local function sameColor(a, b) return sameRGB(a, b) and a[4] == b[4] end
+
 -- A glow's brightness: 0.1 to 1 (10 to 100%). Nil is full.
 Grammar.BRIGHT_MIN = 0.1
 function Grammar.IsBright(v) return type(v) == "number" and v >= Grammar.BRIGHT_MIN and v <= 1 end
@@ -309,6 +322,14 @@ local function plain(v)
     return v
 end
 
+-- Whether the player knows spell id, from the player's spell book (Daylight UI's own
+-- question, DaylightUI_Nameplates/Plate.lua ExecuteSpell). nil when the game won't say.
+local function knows(id)
+    local book = C_SpellBook
+    if type(book) ~= "table" or type(book.IsSpellKnown) ~= "function" then return nil end
+    return plain(book.IsSpellKnown(id))
+end
+
 -- Whether the player casts spell id: false for a passive spell or one the player
 -- doesn't have, true for one the player has, nil when the game won't say. This is
 -- the one place the recast signal lives. On Forever, a proc talent such as Improved
@@ -316,8 +337,7 @@ end
 function Grammar.Casts(id)
     local S = type(C_Spell) == "table" and C_Spell or {}
     if type(S.IsSpellPassive) == "function" and plain(S.IsSpellPassive(id)) == true then return false end
-    if type(IsPlayerSpell) ~= "function" then return nil end
-    local known = plain(IsPlayerSpell(id))
+    local known = knows(id)
     if known == nil then return nil end
     return known == true
 end
@@ -355,7 +375,7 @@ end
 local function linkedProc(key, cast)
     local links = ns.AuraLinks
     if type(links) ~= "table" or type(links.byAura) ~= "table" or type(links.bySource) ~= "table"
-        or type(IsPlayerSpell) ~= "function" then
+        or type(C_SpellBook) ~= "table" or type(C_SpellBook.IsSpellKnown) ~= "function" then
         return nil
     end
     local ids, held = {}, Bridge.SpellIDs(key)
@@ -372,7 +392,7 @@ local function linkedProc(key, cast)
     end
     local known, proc
     local function weigh(source, aura)
-        if plain(IsPlayerSpell(source)) ~= true then return end
+        if knows(source) ~= true then return end
         known = true
         if proc == nil and not castOnly(source, aura) then proc = source end
     end
@@ -659,8 +679,8 @@ end
 --   proc             your own proc that EZ-CDM draws (ezGlow): put up by a talent
 --                    you have (aura links), else a buff you never cast; never a
 --                    weapon enchant (no spell), another class's buff (groupBuff) or
---                    a debuff on the target. Its aura can't be read in a fight, so
---                    it has no fall-off moment
+--                    a debuff on the target. In a fight its button tells only up or
+--                    down, never an end, so it has no fall-off moment
 --   drawnBy          what draws it since the last pass (Bridge.DrawnBy), or nil
 --   harmful          its spell is cast on an enemy, so its aura is a debuff on the
 --                    target (C_Spell.IsSpellHarmful); nil when the game won't say
@@ -1354,9 +1374,17 @@ local function compileGroup(rules, kind, fields, problem)
         local v = group[word]
         if v ~= nil then
             local ok
+            local color = Grammar.GROUP_COLOR[word] and type(v) == "table" and alphaColor(v) or nil
             if word == "where" then ok = v == "any" or indexOf(Grammar.WHERE, v) ~= nil
-            else ok = type(v) == "boolean" end
-            if ok then chain[Grammar.CHAIN[i]] = toChain(word, v) else problem({ group = word, code = "value" }) end
+            else ok = type(v) == "boolean" or color ~= nil end
+            if color then
+                chain[Grammar.CHAIN[i]] = true
+                local default = Bridge.ChainDefault(Grammar.GROUP_COLOR[word])
+                if not (alphaColor(default) and sameColor(color, alphaColor(default))) then
+                    chain[Grammar.GROUP_COLOR[word]] = color
+                end
+            elseif ok then chain[Grammar.CHAIN[i]] = toChain(word, v)
+            else problem({ group = word, code = "value" }) end
         end
     end
     local unknown = {}
@@ -1693,6 +1721,11 @@ function Grammar.Decompile(fields, kind)
         local f = Grammar.CHAIN[i]
         local v = chain[f]
         if v ~= nil and v ~= Bridge.ChainDefault(f) then group[word] = fromChain(word, v) end
+        -- The color a word on carries, when it isn't Daylight UI's default.
+        local cf = Grammar.GROUP_COLOR[word]
+        local color = cf and group[word] == true and alphaColor(chain[cf])
+        local default = color and alphaColor(Bridge.ChainDefault(cf))
+        if color and not (default and sameColor(color, default)) then group[word] = color end
     end
     local forms = {}
     for field, v in pairs(fields) do
@@ -1813,7 +1846,10 @@ Grammar.WORDING = {
         group = { on = "only in a group", off = "in a group or not" },
         mounted = { on = "hide it while mounted", off = "mounted or not" },
         keep = { on = "keep every spell in place when a buff drops", off = "slide the others over when a buff drops" },
+        background = { on = "put a background behind the group", off = "no background behind the group" },
     },
+    -- Before a group word's color: "Put a background behind the group in [Daylight's color]."
+    groupColor = "in",
     where = { any = "anywhere", instance = "only in dungeons and raids", world = "only in the open world" },
     form = "hide it while I'm in %s",
     -- Each EZ-CDM condition as an "and" clause, after "and"; %s is the power name
@@ -1959,6 +1995,8 @@ Grammar.WORDING = {
     addGroup = "A rule for its whole group",
     addForm = "Hide it in a form",
     -- Daylight UI's copy box holding a bug report.
+    -- Daylight UI's options page, opened at EZ-CDM's section.
+    openSettings = "EZ-CDM settings",
     copyReport = "Copy report",
     copyReportTitle = "EZ-CDM report",
     copyReportHint = "Ctrl+C to copy, then paste it into a GitHub issue or the DaylightUI Discord. "
@@ -2079,9 +2117,9 @@ Grammar.WORDING = {
             text = "%s adds ready-made lines, like %s.",
             -- With the demo spell: the link, the recipe the tour put on it.
             demo = "%s adds ready-made lines. The tour just added %s, so its lines appeared above." },
-        -- ••• (%s), then its three actions (%s each).
+        -- ••• (%s), then its four actions (%s each).
         more = { title = "The rest",
-            text = "%s holds the rest: %s, %s, and %s to paste into a bug report." },
+            text = "%s holds the rest: %s, %s, %s to paste into a bug report, and %s to open EZ-CDM's settings." },
         -- The skipped line: the settings row (%s) and EZ-CDM's section under
         -- Plugins in /dui (%s).
         skipped = "Tour skipped. %s under %s in /dui shows it again.",
@@ -2180,7 +2218,7 @@ Grammar.GROUPS = {
     -- columns, so the long "keep" row fits beside the rest in 632 px.
     group = {
         { key = "when", keys = { "combat", "target", "group", "mounted", "where:instance", "where:world" } },
-        { key = "layout", keys = { "keep" } },
+        { key = "layout", keys = { "keep", "background" } },
     },
 }
 

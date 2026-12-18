@@ -99,6 +99,20 @@ local function searchDirs()
     return dirs
 end
 
+-- The spells a cooldown world says you know are in your spell book too
+-- (C_SpellBook.IsSpellKnown, Grammar.Casts), as in the game.
+local function fitCdmWorld(CW)
+    local install = CW.Install
+    CW.Install = function(opts, ...)
+        local a, b, c = install(opts, ...)
+        local s = package.loaded.stub
+        for _, id in ipairs(type(opts) == "table" and opts.known or {}) do s.knownSpells[id] = true end
+        return a, b, c
+    end
+    return CW
+end
+local FIT = { cdmworld = fitCdmWorld }
+
 local function searcher(name)
     local file = name:gsub("%.", "/") .. ".lua"
     for _, dir in ipairs(searchDirs()) do
@@ -107,6 +121,7 @@ local function searcher(name)
             local env = dir == H.DUI_TESTS and REDIRECT[name] and redirectEnv() or nil
             local chunk, why = H.loadTestFile(candidate, env)
             if not chunk then error(why, 0) end
+            if FIT[name] then return function(...) return FIT[name](chunk(...)) end end
             return chunk
         end
     end
