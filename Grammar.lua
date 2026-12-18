@@ -2031,6 +2031,12 @@ Grammar.WORDING = {
     },
     -- What's New, newest first, from CHANGELOG.md.
     news = {
+        { version = "2.2.0", lines = {
+            "Health lines can use a fixed number: click the number and pick health.",
+            "Put a background behind a spell's whole group: ••• > A rule for its whole group.",
+            "Fill bars move the way your Daylight UI power and cast bars do.",
+            "••• > EZ-CDM settings opens the settings, and they follow your Daylight UI profile.",
+        } },
         { version = "2.1.0", lines = {
             "Any glow can glow in a gradient between two colors: pick Gradient under its Color.",
             "A glow can glow softer: set its brightness from 10 to 100%.",
