@@ -520,6 +520,11 @@ end)
 T.test("fix 5: a spell button that Daylight shows only while a buff is up has a note and a fix", function()
     local w, key = shaman()
     local G = w.ns.Grammar
+    -- Added by ID, it shows its cooldown from the start (dui-prs/added-spell-no-aura.md);
+    -- a buff picked by hand waits for one that never comes.
+    T.isnil(G.HiddenNote(G.Kind(key), line("blocked", "gray")), "shown from the start: no note")
+    T.truthy(w.ns.Conditions.FrameOf(key), "on show from the start")
+    w.AB.CdmData.SetTrack(w.AB.CdmData.Ensure(1), key, "aura"); w.Pass()
     local note = G.HiddenNote(G.Kind(key), line("blocked", "gray"))
     T.truthy(note, "hidden: it shows only while a buff is up")
     T.eq(note.code, "button")

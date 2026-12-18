@@ -9,21 +9,21 @@ local REPORT = "EZCDM1:e1MzOmFwaVtOMTtOMTQ7XVM2OmNoYWluc3t9UzU6Y2xhc3NTNDpNQUdFU
 
 local EXPECT = [[
  1 idle
-     Arcane Concentra shown a=1.00 ready=- cd=- usable=- noPower=- proc=n up=- glow=n ring=0/10
+     Arcane Concentra hidden no state ring=0/20
  2 proc up
-     Arcane Concentra shown a=1.00 ready=- cd=- usable=- noPower=- proc=n up=- glow=n ring=1/10
+     Arcane Concentra shown a=1.00 ready=- cd=- usable=- noPower=- proc=n up=- glow=n ring=1/20
  3 proc down
-     Arcane Concentra shown a=1.00 ready=- cd=- usable=- noPower=- proc=n up=- glow=n ring=0/10
+     Arcane Concentra hidden no state ring=0/20
  4 enter combat
-     Arcane Concentra shown a=1.00 ready=- cd=- usable=- noPower=- proc=n up=- glow=n ring=0/10
+     Arcane Concentra hidden no state ring=0/20
  5 proc up
-     Arcane Concentra shown a=1.00 ready=- cd=- usable=- noPower=- proc=n up=- glow=n ring=1/10
+     Arcane Concentra shown a=1.00 ready=- cd=- usable=- noPower=- proc=n up=- glow=n ring=1/20
  6 wait 4 s
-     Arcane Concentra shown a=1.00 ready=- cd=- usable=- noPower=- proc=n up=- glow=n ring=1/10
+     Arcane Concentra shown a=1.00 ready=- cd=- usable=- noPower=- proc=n up=- glow=n ring=1/20
  7 proc down
-     Arcane Concentra shown a=1.00 ready=- cd=- usable=- noPower=- proc=n up=- glow=n ring=0/10
+     Arcane Concentra hidden no state ring=0/20
  8 leave combat
-     Arcane Concentra shown a=1.00 ready=- cd=- usable=- noPower=- proc=n up=- glow=n ring=0/10
+     Arcane Concentra hidden no state ring=0/20
 ]]
 
 T.test("repro example_mage_clearcasting", function()

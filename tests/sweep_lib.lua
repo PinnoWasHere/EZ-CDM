@@ -155,8 +155,10 @@ local LEFT = {
     ["chain.spacing"] = true, ["chain.grow"] = true, back = true, forward = true,
     alignAcross = true, alignDown = true, gap = true, unhook = true, ["chain.tether"] = true,
 }
+-- Numbered gradient rows (barStops.*) and the group background (chain.panel*, CdmCard.lua:514).
 local function left(key)
     return LEFT[key] or key:find("^barStops%.") ~= nil or key:find("^chain%.barStops%.") ~= nil
+        or key:find("^chain%.panel") ~= nil
 end
 local ALWAYS_ROWS = { "onReady", "onCd", "onUnusable", "onShort" }
 
