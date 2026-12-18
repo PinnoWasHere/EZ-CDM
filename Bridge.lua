@@ -235,6 +235,14 @@ Bridge.OPTIONAL = {
     -- Daylight UI 2.5.3's glow shapes (Brackets, Ticks, Ripple, Band, Chase, Dashes),
     -- drawn as its own Cooldown Manager draws them. Without it, no shapes.
     "DaylightUI.Widgets.SIGNALS",
+    -- A holder that tells its buff by its own button: its buff asked live
+    -- (Bridge.BuffState), and a wrap that hears it change (Bridge.WrapAuraChanged).
+    -- Without them, what the pass last told the holder.
+    "ActionBars.CdmAuras.IsUp",
+    "ActionBars.CdmAuras.AuraChanged",
+    -- A spell added by ID that puts up no aura shows its cooldown (Bridge.WrapTrack).
+    -- Without it, Daylight UI shows it as a buff.
+    "ActionBars.CdmCustom.Track",
 }
 
 -- The table a root name stands for, or nil.
@@ -568,6 +576,13 @@ function Bridge.SpellIDs(key) return call("ActionBars.CdmAuras.SpellIDs", key) e
 -- Whether a piece is another class's buff on you: the tray's Group buffs
 -- (CdmCustom.IsGroup). The player never casts it, so it is no proc of theirs.
 function Bridge.IsGroup(key) return call("ActionBars.CdmCustom.IsGroup", key) == true end
+
+-- The family of Daylight UI's own piece (CdmCustom.Family): its spell ids (ids), and
+-- user for one added by ID. nil for a game piece.
+function Bridge.Family(key)
+    local f = call("ActionBars.CdmCustom.Family", key)
+    return type(f) == "table" and f or nil
+end
 
 -- Whether a placed spell has neither a cooldown nor a buff, as a heal: a spell of
 -- Daylight UI's own (CdmCustom) that you know, with no real cooldown
@@ -1138,6 +1153,19 @@ end
 -- Wraps one of the clock functions (Bridge.CLOCK_WRAPS).
 function Bridge.WrapClock(name, fn) return wrapListed(Bridge.CLOCK_WRAPS, name, fn) end
 
+-- Wraps CdmAuras.AuraChanged with fn(original), the check Daylight UI runs on every
+-- aura change, a target change and a fight's end (CdmAuras.lua:1378, called by
+-- table lookup at :1411, 1816, 1818). Workaround, dui-prs/holder-buff-state.md.
+Bridge.AURA_WRAPS = { AuraChanged = "ActionBars.CdmAuras" }
+function Bridge.WrapAuraChanged(fn) return wrapListed(Bridge.AURA_WRAPS, "AuraChanged", fn) end
+
+-- Wraps CdmCustom.Track(id, set) with fn(original, id, set): what Daylight UI's own
+-- piece shows, "cooldown", "aura" or "both". Daylight UI calls it by table lookup
+-- (CdmCustom.lua:919, 929, 946; CdmCard.lua:394; CdmEditor.lua:144; CdmOwn.lua:156).
+-- Workaround, dui-prs/added-spell-no-aura.md.
+Bridge.TRACK_WRAPS = { Track = "ActionBars.CdmCustom" }
+function Bridge.WrapTrack(fn) return wrapListed(Bridge.TRACK_WRAPS, "Track", fn) end
+
 -- Plays a sound key from Daylight UI's list (Bridge.SoundChoices), as its own
 -- piece sounds do (CdmEffects.lua:863-870).
 -- Plays nothing while the player has EZ-CDM's sounds off (Settings "sounds").
@@ -1266,14 +1294,24 @@ end
 Bridge.HOLDER_DRAWS = { ["aura icon"] = true, ["aura bar"] = true, ["aura and cooldown bar"] = true,
                         ["aura and cooldown icon"] = true }
 
+-- Whether holder h tells its buff by its own button with none of Daylight UI's
+-- buff options on, so nothing keeps its h.up fresh but a live ask (CdmAuras.IsUp).
+function Bridge.SelfWord(h)
+    return type(h) == "table" and h.selfWord == true and not h.wantsUp
+        and type(Bridge.Resolve("ActionBars.CdmAuras.IsUp")) == "function"
+end
+
 -- What a shown piece's buff reads now (API.CooldownState): true up, false down, or
 -- nil when the piece isn't on show or the game won't say. Then what draws it, and
 -- "holder" when the answer is the aura holder's.
 --
 -- Workaround (docs/reference/dui-prs/holder-buff-state.md): Daylight UI's pass
 -- reports a holder's buff to CooldownState only while one of its own buff options
--- needs it (CdmRows.lua:1144-1160, holder.wantsUp). The pass still tells the
+-- needs it (CdmRows.lua:1354-1359, holder.wantsUp). The pass still tells the
 -- holder the game's word each time (CdmAuras.Told, h.up), so that is read here.
+-- A holder with no game item tells its buff by its own button (h.selfWord), and
+-- with no option on nothing keeps its h.up fresh (CdmAuras.lua:1395), so it is
+-- asked live (CdmAuras.IsUp).
 function Bridge.BuffState(key)
     local API = _G.DaylightUI and _G.DaylightUI.API
     if key == nil or not (Bridge.ApiFits() and type(API.CooldownState) == "function") then return nil end
@@ -1285,7 +1323,10 @@ function Bridge.BuffState(key)
         -- Holders go by the piece's key as Daylight UI keeps it: a number for a game piece.
         local h = Bridge.AuraHolder(tonumber(key) or key)
         up = nil
-        if type(h) == "table" then up = h.up end
+        if type(h) == "table" then
+            up = h.up
+            if Bridge.SelfWord(h) then up = call("ActionBars.CdmAuras.IsUp", h) end
+        end
         if type(up) == "boolean" and not (type(issecretvalue) == "function" and issecretvalue(up)) then
             return up, state.drawnBy, "holder"
         end

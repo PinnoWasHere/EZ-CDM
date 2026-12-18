@@ -626,6 +626,19 @@ function H.loadStub()
     stub.OlderApi = olderApi
     stub.LoadPlugin = loadPlugin
 
+    -- Daylight UI's toc reader looks for <addon>/<addon>.toc under the cwd. EZ-CDM's
+    -- toc sits at stub.PLUGIN_TOC, so its name reads that file, paths under its folder.
+    local tocFiles = assert(stub.TocFiles, "Daylight UI's harness no longer has stub.TocFiles")
+    stub.TocFiles = function(addon)
+        local toc = stub.PLUGIN_TOC
+        if addon ~= toc:match("([^/]+)%.toc$") then return tocFiles(addon) end
+        local dir = toc:match("^(.*/)") or ""
+        local _, listed = readToc(toc)
+        local out = {}
+        for _, f in ipairs(listed) do out[#out + 1] = { path = dir .. f } end
+        return out
+    end
+
     -- Traces compiled before the swaps above could hold the old locals.
     if jit then jit.flush() end
     stub.Reset()

@@ -443,6 +443,35 @@ local function letters(id)
     return type(v) == "string" and v or nil
 end
 
+-- Workaround (docs/reference/dui-prs/added-spell-no-aura.md): Daylight UI shows a
+-- spell added by ID with no real cooldown as its buff (CdmCustom.Track,
+-- CdmCustom.lua:900-904), even one that puts up no aura (Lightning Bolt). Since 3.0.1
+-- that buff reads down for good, so the piece hides for good. A spell whose every id
+-- the client's tables mark "n" shows its cooldown instead, unless the player picked
+-- what it shows.
+local function addedNoAura(id, set)
+    local f = Bridge.Family(id)
+    if type(f) ~= "table" or not f.user or f.item or type(f.ids) ~= "table" or f.ids[1] == nil then
+        return false
+    end
+    set = set or Bridge.Layout()
+    local p = type(set) == "table" and type(set.pieces) == "table" and set.pieces[id] or nil
+    if type(p) == "table" and (p.track ~= nil or p.hideMissing == true) then return false end
+    for _, sid in ipairs(f.ids) do
+        local v = letters(sid)
+        if v == nil or not v:find("n", 1, true) then return false end
+    end
+    return true
+end
+
+local function track(orig, id, set)
+    local t = orig(id, set)
+    if t == "aura" and addedNoAura(id, set) then return "cooldown" end
+    return t
+end
+
+Grammar.trackWrapped = Bridge.WrapTrack(track) and true or false
+
 -- Whether a piece's spell has a real cooldown by the client's tables: false for one
 -- with none (Lesser Healing Wave), nil when the tables don't list its spell.
 local function realCooldown(key)
@@ -1958,6 +1987,11 @@ Grammar.WORDING = {
     },
     -- What's New, newest first, from CHANGELOG.md.
     news = {
+        { version = "2.1.1", lines = {
+            "Works with Daylight UI 3.0.",
+            "\"While its buff is up\" lights again on a buff whose game rows you hid.",
+            "A spell you added by ID with no cooldown and no buff shows its cooldown again.",
+        } },
         { version = "2.1.0", lines = {
             "Any glow can glow in a gradient between two colors: pick Gradient under its Color.",
             "A glow can glow softer: set its brightness from 10 to 100%.",

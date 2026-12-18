@@ -84,6 +84,10 @@ T.test("fix 1: Lesser Healing Wave has no cooldown words, and its fix reads Show
     local G = w.ns.Grammar
     local kind = G.Kind(key)
     T.eq(kind.noCooldown, true)
+    T.isnil(G.HiddenNote(kind, line("blocked", "gray")), "added by ID, it shows from the start")
+    -- A buff picked by hand hides it until the fix shows it again.
+    w.AB.CdmData.SetTrack(w.AB.CdmData.Ensure(1), key, "aura"); w.Pass()
+    kind = G.Kind(key)
     local note = G.HiddenNote(kind, line("blocked", "gray"))
     T.eq(note and note.fixes[1], "shows")
     T.eq(G.FixText("shows", kind), "Show it")

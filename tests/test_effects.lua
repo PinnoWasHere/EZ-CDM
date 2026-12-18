@@ -151,7 +151,7 @@ T.test("effects: a holder piece with the rule gets Daylight UI's ring in each bu
         T.truthy(r, "button " .. i .. ": a ring")
         T.eq(r.frame:GetParent(), btn, "inside the client's button")
         T.eq(ringsIn(btn, r), 1, "button " .. i .. ": handed over exactly once")
-        T.eq(#btn.__shownAnims, 2, "with Daylight UI's own slide")
+        T.eq(#btn.__shownAnims, 3, "with Daylight UI's own slide and shown watcher")
         local cr, cg, cb = r.tex:GetVertexColor()
         T.deq({ cr, cg, cb }, RED, "in the rule's color")
         T.truthy(r.frame:IsShown(), "shown whenever the button is")
@@ -450,7 +450,7 @@ T.test("effects: Daylight UI's SetGlow inside initializeFrame trips on the secre
     T.truthy(#list > 0)
     T.eq(stub.initSecretErrors, #list, "one secret test per button")
     local err = tostring(stub.errors[1])
-    T.truthy(err:find("CdmEffects.lua:453", 1, true), err)
+    T.truthy(err:find("CdmEffects.lua:464", 1, true), err)
     T.truthy(err:find("boolean test on a secret boolean value", 1, true), err)
     T.falsy(stub.InitializingAura(list[1]), "out of initializeFrame once the client is done")
 end)
@@ -1610,7 +1610,7 @@ T.test("proc: the up ring still lights in a fight, alone in each button", functi
     for i, btn in ipairs(list) do
         local r = ns.Effects.Ring(btn)
         T.truthy(r, "button " .. i .. ": the up ring")
-        T.eq(#btn.__shownAnims, 2, "button " .. i .. ": Daylight UI's slide and the ring's loop, no hold")
+        T.eq(#btn.__shownAnims, 3, "button " .. i .. ": Daylight UI's slide and shown watcher, the ring's loop, no hold")
         T.eq(r.frame:GetAlpha(), 1)
     end
     local btn = list[1]
@@ -1647,7 +1647,7 @@ T.test("proc: an earlier build's saved fall-off ring is dropped as EZ-CDM loads"
     T.deq(ns.Draft.Rules(key).lines, { L("up", "glow", RED) }, "reads back as the up line alone")
     T.isnil(pieceOf(AB, key).clipGlow, "Daylight UI's clipGlow untouched")
     for i, btn in ipairs(buttons(AB, key)) do
-        T.eq(#btn.__shownAnims, 2, "button " .. i .. ": the slide and the up ring only")
+        T.eq(#btn.__shownAnims, 3, "button " .. i .. ": the slide, Daylight UI's shown watcher and the up ring only")
     end
     noErrors()
 end)

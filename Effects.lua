@@ -767,25 +767,44 @@ local function holderClock(k, h)
     holderEnds[k] = lasts and GetTime() + lasts or nil
 end
 
+-- Notes a change in holder h's buff (h.up) for its listeners on the next frame.
+local function holderHeardUp(h)
+    if type(h) ~= "table" or h.id == nil or h.watch then return end
+    local k = tostring(h.id)
+    local now = h.up
+    if type(now) ~= "boolean" or (type(issecretvalue) == "function" and issecretvalue(now)) then
+        now = "unknown"
+    end
+    if holderWas[k] == now then return end
+    holderWas[k] = now
+    if now == true then holderClock(k, h) elseif now == false then holderEnds[k] = nil end
+    holderDue[k] = true
+    if not holderQueued then
+        holderQueued = true
+        C_Timer.After(0, holderFlush)
+    end
+end
+
 local function told(orig, h, up)
     local r = holdDown(orig, h, up)
-    if type(h) == "table" and h.id ~= nil and not h.watch then
-        local k = tostring(h.id)
-        local now = h.up
-        if type(now) ~= "boolean" or (type(issecretvalue) == "function" and issecretvalue(now)) then
-            now = "unknown"
-        end
-        if holderWas[k] ~= now then
-            holderWas[k] = now
-            if now == true then holderClock(k, h) elseif now == false then holderEnds[k] = nil end
-            holderDue[k] = true
-            if not holderQueued then
-                holderQueued = true
-                C_Timer.After(0, holderFlush)
-            end
+    holderHeardUp(h)
+    return r
+end
+
+-- Workaround (dui-prs/holder-buff-state.md): a holder that tells its buff by its
+-- own button (Bridge.SelfWord) is neither told by the pass nor asked on an aura
+-- change while none of Daylight UI's buff options are on. After Daylight UI's own
+-- check, each such holder in the layout is asked here.
+local function auraChanged(orig, ...)
+    orig(...)
+    local set = Bridge.Layout()
+    for key in pairs(type(set) == "table" and type(set.pieces) == "table" and set.pieces or {}) do
+        local h = Bridge.AuraHolder(key)
+        if Bridge.SelfWord(h) then
+            Bridge.SafeCall(Bridge.BuffState, key)
+            holderHeardUp(h)
         end
     end
-    return r
 end
 
 -- Your recast of a holder's buff while it is up starts its clock again.
@@ -1000,6 +1019,7 @@ Effects.hooked = Bridge.HookAuraButtons(onButton) and true or false
 -- The clock wraps, in place before the first pass for the same reason.
 Effects.wrapped = (Bridge.WrapClock("ClipDue", clipDue) and Bridge.WrapClock("Clip", clip)
     and Bridge.WrapClock("ClipGlows", clipGlows) and Bridge.WrapClock("Told", told)) and true or false
+Effects.auraWrapped = Bridge.WrapAuraChanged(auraChanged) and true or false
 
 -- The glow style wraps, in place before the first pass too.
 Effects.styled = (Bridge.WrapGlow("SetDown", setDown) and Bridge.WrapGlow("EndPass", endPass)

@@ -10,8 +10,10 @@ local R = require("repro_world")
 -- leaves out the buff's up and missing rows. The owner confirmed it in game on 2.6.1
 -- (2026-12-04): hidden while the buff is down, shown with its timer while it is up.
 --
--- "shown" below is the piece's frame. The fake client shows its aura buttons before
--- any aura is assigned, so the trace can't show the hide; the ring is what it guards.
+-- "shown" below is the piece's frame. No game item answers for the buff, so the
+-- holder's own client button tells up from down (CdmAuras.CanSay, Daylight UI 3.0.1)
+-- and the piece hides while it is down. Each holder has a container on you and one
+-- on your target (CdmAuras.WornRow), so 20 buttons.
 --
 -- EZ-CDM's part: the holder's client buttons carry EZ-CDM's up glow ring, in the
 -- rule's color, lit only while the buff is up.
@@ -20,21 +22,21 @@ local REPORT = "EZCDM1:e1MzOmFwaVtOMTtOMTQ7XVM2OmNoYWluc3t9UzU6Y2xhc3NTNjpTSEFNQ
 
 local EXPECT = [[
  1 idle
-     Improved Stormst shown a=1.00 ready=- cd=- usable=- noPower=- proc=n up=- glow=n ring=0/10
+     Improved Stormst hidden no state ring=0/20
  2 proc up
-     Improved Stormst shown a=1.00 ready=- cd=- usable=- noPower=- proc=n up=- glow=n ring=1/10
+     Improved Stormst shown a=1.00 ready=- cd=- usable=- noPower=- proc=n up=- glow=n ring=1/20
  3 proc down
-     Improved Stormst shown a=1.00 ready=- cd=- usable=- noPower=- proc=n up=- glow=n ring=0/10
+     Improved Stormst hidden no state ring=0/20
  4 enter combat
-     Improved Stormst shown a=1.00 ready=- cd=- usable=- noPower=- proc=n up=- glow=n ring=0/10
+     Improved Stormst hidden no state ring=0/20
  5 proc up
-     Improved Stormst shown a=1.00 ready=- cd=- usable=- noPower=- proc=n up=- glow=n ring=1/10
+     Improved Stormst shown a=1.00 ready=- cd=- usable=- noPower=- proc=n up=- glow=n ring=1/20
  6 wait 4 s
-     Improved Stormst shown a=1.00 ready=- cd=- usable=- noPower=- proc=n up=- glow=n ring=1/10
+     Improved Stormst shown a=1.00 ready=- cd=- usable=- noPower=- proc=n up=- glow=n ring=1/20
  7 proc down
-     Improved Stormst shown a=1.00 ready=- cd=- usable=- noPower=- proc=n up=- glow=n ring=0/10
+     Improved Stormst hidden no state ring=0/20
  8 leave combat
-     Improved Stormst shown a=1.00 ready=- cd=- usable=- noPower=- proc=n up=- glow=n ring=0/10
+     Improved Stormst hidden no state ring=0/20
 ]]
 
 local KEY = 200320

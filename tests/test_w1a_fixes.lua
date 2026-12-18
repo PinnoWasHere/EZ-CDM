@@ -116,8 +116,15 @@ T.test("w1a fixes: Lightning Bolt names no buff or debuff, and shows itself", fu
     end
     local m = moments(w, key)
     for _, mm in ipairs({ "up", "ends", "missing", "recast" }) do T.isnil(m[mm], "no " .. mm .. " moment") end
-    -- Daylight UI shows it as a buff until the player picks: the note says so and its
-    -- one fix shows it.
+    -- It shows its cooldown from the start, never a buff it doesn't have
+    -- (dui-prs/added-spell-no-aura.md).
+    T.eq(kind.showing, "cooldown", "it shows itself")
+    T.isnil(G.HiddenNote(kind, { moment = "blocked", action = "glow" }), "no note")
+    T.truthy(w.ns.Conditions.FrameOf(key), "on show")
+    -- A buff picked by hand still waits for one: the note says so and its one fix
+    -- shows it.
+    w.AB.CdmData.SetTrack(w.AB.CdmData.Ensure(1), key, "aura"); w.Pass()
+    kind = G.Kind(key)
     local note = G.HiddenNote(kind, { moment = "blocked", action = "glow" })
     T.eq(note and note.code, "button", "hidden while Daylight UI waits for a buff")
     T.eq(G.FixText("shows", kind), "Show it")
@@ -290,5 +297,42 @@ T.test("w1a fixes: charges left follows the aura's count, in a fight too", funct
     T.truthy(lit(w, key, "chargesLeft:glow"), "1 in a fight")
     stub.plainSecrets = nil
     w.LeaveCombat()
+    noErrors()
+end)
+
+-- ---------------------------------------------------------------------
+-- Daylight UI 3.0.1: a spell added by ID that puts up no aura stays on show
+-- ---------------------------------------------------------------------
+
+-- Daylight UI shows an added spell with no real cooldown as its buff, and from 3.0.1
+-- hides a buff it knows is down (dui-prs/added-spell-no-aura.md).
+T.test("w1a fixes: Lightning Bolt added by ID shows its cooldown, never a buff it can't have", function()
+    local w, key = place("SHAMAN", LIGHTNING_BOLT)
+    local B = w.ns.Bridge
+    T.eq(w.AB.CdmCustom.Track(key), "cooldown", "What it shows: its cooldown")
+    T.eq(B.DrawnBy(key), "own icon", "Daylight UI's own cooldown icon draws it")
+    T.truthy(w.ns.Conditions.FrameOf(key), "on show")
+    w.EnterCombat()
+    w.Pass()
+    T.truthy(w.ns.Conditions.FrameOf(key), "on show in a fight")
+    w.LeaveCombat()
+    noErrors()
+end)
+
+T.test("w1a fixes: an added spell with a buff, or one the tables don't list, keeps Daylight UI's pick", function()
+    local w = W.Build("SHAMAN")
+    local A_BUFF, UNLISTED = 999001, 999002
+    for _, id in ipairs({ A_BUFF, UNLISTED }) do
+        stub.knownSpells[id] = true
+        stub.spells[id] = { name = "Spell " .. id }
+    end
+    w.ns.AuraLinks.spells[A_BUFF] = "bg"
+    for _, id in ipairs({ A_BUFF, UNLISTED }) do
+        local key = assert(w.AB.CdmEditor.KeyForID("spell", tostring(id)))
+        w.AB.CdmData.AddPiece(w.AB.CdmData.Ensure(1), key, "icon", 0, 0)
+        w.Pass()
+        T.eq(w.AB.CdmCustom.Track(key), "aura", "spell " .. id .. ": its buff")
+    end
+    w.ns.AuraLinks.spells[A_BUFF] = nil
     noErrors()
 end)

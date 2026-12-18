@@ -123,7 +123,7 @@ local function validSpell(spec, v, B)
     return false
 end
 
-T.test("grammar: every field and value it can write is valid on Daylight UI 2.5.1", function()
+T.test("grammar: every field and value it can write is valid on Daylight UI 3.0.2", function()
     local _, ns, G, AB = world()
     local B = ns.Bridge
     local spell, bad = AB.CdmData.SPELL_FIELDS, {}
@@ -598,24 +598,19 @@ T.test("grammar kind: a tracked buff takes the buff words and no cooldown words"
     noErrors()
 end)
 
-T.test("grammar kind: an untracked buff has no up, ends or missing glow words", function()
+T.test("grammar kind: a buff with the game's rows hidden takes the buff words, as its holder tells", function()
     local _, ns, G, _, k = pieceWorld(true)
     local kind = G.Kind(k.buff)
-    T.eq(ns.Bridge.Tracked(k.buff), false, "nothing can tell its state")
-    T.falsy(kind.tracked)
-    -- The card keeps Buff missing's Visibility (CdmCard.lua:703) and Glow to recast,
-    -- which runs on your own cast's clock (CdmCard.lua:688). An aura icon holder
-    -- draws it, so EZ-CDM's up glow needs no told state (Effects).
+    -- No game item answers for it, so Daylight UI's holder tells up from down by its
+    -- own client button (CdmAuras.CanSay, CdmRows.lua:1297-1319, 3.0.1).
+    T.eq(ns.Bridge.Tracked(k.buff), true, "its holder tells its state")
+    T.truthy(kind.tracked)
     T.eq(ns.Bridge.DrawnBy(k.buff), "aura icon")
     T.truthy(kind.ezGlow, "EZ-CDM draws its up glow")
-    T.eq(wordsOf(G, kind), "up(glow,nosweep,tint) missing(show,hide) recast(glow,sound)",
-        "the sweep rows need no told state (CdmCard.lua:514, 696-701)")
+    T.eq(wordsOf(G, kind), "up(show,hide,glow,sound,nosweep,tint) ends(glow,sound) missing(show,hide,glow) recast(glow,sound)")
     local f, p = G.Compile({ lines = { L("up", "glow"), L("ends", "sound", SOUND), L("recast", "glow") } }, kind)
-    T.eq(codes(p), "line 2: kind")
-    T.deq(f, withChain({ upGlow = true, clipGlow = true }))
-    -- Without EZ-CDM's glow it takes no up glow either.
-    local plainKind = setmetatable({ ezGlow = false }, { __index = kind })
-    T.falsy(G.Fits(plainKind, "up", "glow"), "nothing could light it")
+    T.eq(codes(p), "")
+    T.deq(f, withChain({ upGlow = true, buffEndSound = SOUND, clipGlow = true }))
     noErrors()
 end)
 
@@ -683,9 +678,10 @@ T.test("grammar kind: a buff you never cast has no recast moment", function()
         local kind = G.Kind(storm)
         T.truthy(kind.showsBuff, "a buff")
         T.falsy(kind.cast, "never cast")
-        -- Daylight UI can't tell its buff up or down (no game icon for it, CdmRows
-        -- Tracked), so its card leaves the state rows out and so does EZ-CDM.
-        T.eq(wordsOf(G, kind), "up(glow,nosweep,tint) missing(show,hide)", "no recast")
+        -- No game icon answers for it, so Daylight UI's holder tells its state by its own
+        -- client button (CdmAuras.CanSay): the state rows are on, the recast is not.
+        T.eq(wordsOf(G, kind), "up(show,hide,glow,sound,nosweep,tint) ends(glow,sound) missing(show,hide,glow)",
+            "no recast")
         local _, p = G.Compile({ lines = { L("recast", "glow") } }, kind)
         T.eq(codes(p), "line 1: kind", "a recast glow doesn't fit")
     end)
@@ -1319,12 +1315,17 @@ local LEFT = {
     alignAcross = "position", alignDown = "position", gap = "spacing", unhook = "position",
     ["chain.tether"] = "position: Attach to, the frame a group follows (CdmCard.lua:483)",
 }
--- Custom gradient rows are numbered (barStops.count, barStops.c1...): bar colors.
-local LEFT_PATTERNS = { "^barStops%.", "^chain%.barStops%." }
+-- Rows left by pattern, with the reason. Custom gradient rows are numbered
+-- (barStops.count, barStops.c1...).
+local LEFT_PATTERNS = {
+    { "^barStops%.", "bar colors" },
+    { "^chain%.barStops%.", "bar colors" },
+    { "^chain%.panel", "look: the group's background (CdmCard.lua:514)" },
+}
 local function leftWhy(key)
     if LEFT[key] then return LEFT[key] end
-    for _, pat in ipairs(LEFT_PATTERNS) do
-        if key:find(pat) then return "bar colors" end
+    for _, p in ipairs(LEFT_PATTERNS) do
+        if key:find(p[1]) then return p[2] end
     end
 end
 -- The Group tab's rows that are group words, by chain field.
@@ -1538,13 +1539,15 @@ T.test("grammar vs card: Improved Stormstrike drops the recast glow, the second 
     local _, _, G, AB, storm = procWorld()
     withSpellAnswers({ [STORMBUFF] = true }, {}, function()
         local _, why = agrees(G, AB, storm, "Improved Stormstrike")
-        -- Daylight UI can't tell its buff up or down, so neither side offers the
-        -- wears-off or missing glow, and EZ-CDM draws the up glow in the button.
-        T.eq(table.concat(why, ", "), EZGLOW .. ", " .. RECAST .. ", " .. LOW, "the departures, named")
+        -- Daylight UI's holder tells its state (CdmAuras.CanSay), so the card shows the
+        -- up glow and the buff's departures apply.
+        T.eq(table.concat(why, ", "), RECAST .. ", " .. LOW .. ", " .. ENDS_GLOW .. ", " .. DEPARTURE,
+            "the departures, named")
     end)
     withSpellAnswers(nil, nil, function()
         local _, why = agrees(G, AB, storm, "Improved Stormstrike, the game silent")
-        T.eq(table.concat(why, ", "), EZGLOW .. ", " .. LOW, "no recast departure while the game won't say")
+        T.eq(table.concat(why, ", "), LOW .. ", " .. ENDS_GLOW .. ", " .. DEPARTURE,
+            "no recast departure while the game won't say")
     end)
     noErrors()
 end)
@@ -1562,10 +1565,10 @@ T.test("grammar vs card: a Buff only bar offers flash once Buff missing shows", 
     noErrors()
 end)
 
-T.test("grammar vs card: an untracked buff offers exactly the card's words", function()
+T.test("grammar vs card: a buff with the game's rows hidden offers exactly the card's words", function()
     local _, _, G, AB, k = pieceWorld(true)
-    local _, why = agrees(G, AB, k.buff, "untracked buff")
-    T.eq(table.concat(why, ", "), EZGLOW .. ", " .. LOW, "the fourth departure, named")
+    local _, why = agrees(G, AB, k.buff, "buff, rows hidden")
+    T.eq(table.concat(why, ", "), LOW .. ", " .. ENDS_GLOW .. ", " .. DEPARTURE, "a tracked buff's departures")
     noErrors()
 end)
 
@@ -1588,7 +1591,8 @@ T.test("grammar vs card: a proc EZ-CDM draws offers no fall-off moment, as the c
         T.falsy(G.Fits(kind, "recast", "glow"), "no fall-off glow")
         T.falsy(G.Fits(kind, "recast", "sound"), "no fall-off sound")
         local _, why = agrees(G, AB, storm, "Improved Stormstrike")
-        T.eq(table.concat(why, ", "), EZGLOW .. ", " .. RECAST .. ", " .. LOW, "the departures, named")
+        T.eq(table.concat(why, ", "), RECAST .. ", " .. LOW .. ", " .. ENDS_GLOW .. ", " .. DEPARTURE,
+            "the departures, named")
     end)
     noErrors()
 end)
@@ -2192,7 +2196,7 @@ T.test("grammar recipes: a holder proc gets no Refresh warning", function()
         local kind = G.Kind(storm)
         T.truthy(kind.proc, "a proc EZ-CDM draws")
         T.truthy(recipeKeys(G, kind):find("procPop", 1, true), "Proc Pop stays while Proc Alerts lists nothing")
-        T.eq(recipeKeys(G, kind), "procPop fightOnly", "no fall-off recipe on it")
+        T.eq(recipeKeys(G, kind), "procPop missingReminder endedPing fightOnly", "no fall-off recipe on it")
     end)
     noErrors()
 end)
@@ -2209,7 +2213,7 @@ T.test("grammar: Proc Alerts listing a piece's spell gives its note and drops Pr
         local kind = G.Kind(storm)
         T.truthy(kind.procAlert, "listed")
         T.eq(G.ProcAlertNote(kind), "This talent's proc shows in Daylight UI's Proc Alerts.")
-        T.eq(recipeKeys(G, kind), "fightOnly", "no Proc pop")
+        T.eq(recipeKeys(G, kind), "missingReminder endedPing fightOnly", "no Proc pop")
         -- The list names an id the piece holds, not its spell.
         local keepIds = ns.Bridge.SpellIDs
         ns.Bridge.SpellIDs = function() return { [777] = true } end

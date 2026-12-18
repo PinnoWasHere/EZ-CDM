@@ -6,7 +6,8 @@ local W = require("classworld")
 -- draws (docs/tasks/r130-fill.md, Notes). Water Shield set to Cooldown and buff is
 -- drawn as "aura and cooldown icon"; Daylight UI's pass reports no buff state there
 -- unless one of its own buff options needs it, so Bridge.BuffState reads what the
--- pass told the holder. A buff nothing can tell up or down is never offered these.
+-- pass told the holder. With the game's buff rows hidden, the holder tells the buff
+-- by its own client button (CdmAuras.CanSay, Daylight UI 3.0.1).
 
 local WATER_SHIELD, LIGHTNING_SHIELD = 408510, 324
 
@@ -116,17 +117,27 @@ T.test("active: Lightning Shield as Cooldown and buff lights the same way", func
     noErrors()
 end)
 
-T.test("active: a buff its holder can't tell up or down is never offered, and a saved line says so", function()
+T.test("active: with the game's buff rows hidden, its holder tells the buff, so While active lights", function()
     local w, key = place(WATER_SHIELD, "both", { hidden = true })
-    local G, B = w.ns.Grammar, w.ns.Bridge
-    T.eq(B.Tracked(key), false, "the game's buff rows hidden: nothing tells")
+    local G, B, C = w.ns.Grammar, w.ns.Bridge, w.ns.Conditions
+    -- No game item answers, so Daylight UI's holder tells up from down by its own
+    -- client button (CdmAuras.CanSay, 3.0.1).
+    T.eq(B.Tracked(key), true, "the game's buff rows hidden: the holder tells")
     local kind = G.Kind(key)
     T.truthy(kind.clocked, "its clock still runs")
-    T.falsy(G.Fits(kind, "up", "fill"), "While active isn't offered")
-    T.falsy(w.ns.Conditions.Fits("noBuff", "gray", kind), "nor its buff is off")
+    T.truthy(G.Fits(kind, "up", "fill"), "While active is offered")
+    T.truthy(C.Get("noBuff").fits(kind), "and its buff is off, as a clause")
     local _, problems = G.Compile({ lines = { OWNER } }, kind)
-    local codes = {}
-    for _, p in ipairs(problems or {}) do codes[#codes + 1] = p.code end
-    T.deq(codes, { "kind" }, "a saved line says it doesn't fit this spell")
+    T.eq(#(problems or {}), 0, "a saved line fits")
+    write(w, key, { OWNER })
+    T.falsy(lit(w, key, "active:fill"), "no buff: dark")
+    w.Cast(WATER_SHIELD)
+    w.BuffUp(WATER_SHIELD, { duration = 600 })
+    T.truthy(lit(w, key, "active:fill"), "lit with the buff")
+    w.EnterCombat()
+    w.Pass()
+    T.truthy(lit(w, key, "active:fill"), "lit in a fight")
+    w.BuffDown(WATER_SHIELD)
+    T.falsy(lit(w, key, "active:fill"), "the buff gone in a fight: dark")
     noErrors()
 end)
